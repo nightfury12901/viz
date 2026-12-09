@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { Send, Loader2, Sparkles } from 'lucide-react'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -21,7 +22,7 @@ export default function DoubtSolverPage() {
   useEffect(() => {
     supabase.auth.getUser().then(({ data: { user } }) => {
       if (user) {
-        supabase.from('courses').select('id, title').eq('user_id', user.id).eq('status', 'ready').then(({ data }) => {
+        supabase.from('courses').select('id, title').eq('user_id', user.id).then(({ data }) => {
           setCourses(data ?? [])
           if (data?.[0]) setSelectedCourse(data[0].id)
         })
@@ -33,33 +34,34 @@ export default function DoubtSolverPage() {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
 
-  const sendMessage = async () => {
-    if (!input.trim() || !selectedCourse || loading) return
+  const sendMessage = async (textOverride?: string) => {
+    const query = (textOverride ?? input).trim()
+    if (!query || !selectedCourse || loading) return
 
-    const userMessage: Message = { role: 'user', content: input, timestamp: new Date().toISOString() }
-    setMessages(prev => [...prev, userMessage])
-    setInput('')
+    setMessages(prev => [...prev, { role: 'user', content: query, timestamp: new Date().toISOString() }])
+    if (!textOverride) setInput('')
     setLoading(true)
 
     try {
       const res = await fetch('/api/ai/ask', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question: input, courseId: selectedCourse })
+        body: JSON.stringify({ question: query, courseId: selectedCourse }),
       })
       const data = await res.json()
-
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: data.answer ?? 'Sorry, I could not find an answer.',
-        timestamp: new Date().toISOString()
-      }])
+      setMessages(prev => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: data.answer ?? 'Sorry, I could not find an answer.',
+          timestamp: new Date().toISOString(),
+        },
+      ])
     } catch {
-      setMessages(prev => [...prev, {
-        role: 'assistant',
-        content: 'Sorry, there was an error. Please try again.',
-        timestamp: new Date().toISOString()
-      }])
+      setMessages(prev => [
+        ...prev,
+        { role: 'assistant', content: 'Sorry, there was an error. Please try again.', timestamp: new Date().toISOString() },
+      ])
     } finally {
       setLoading(false)
     }
@@ -67,44 +69,47 @@ export default function DoubtSolverPage() {
 
   const suggestedQuestions = [
     'Explain this concept in simpler terms',
-    'What are the key differences between X and Y?',
-    'Can you give me a real-world example?',
-    'What are the main formulas I need to know?',
+    'Give me a real-world analogy',
+    'Compare the key ideas in this notebook',
+    'What formulas or definitions should I focus on?',
   ]
 
   return (
-    <div className="mx-auto flex max-w-3xl flex-col h-[calc(100vh-10rem)] space-y-4">
-      <div className="flex items-center justify-between">
+    <div className="mx-auto flex max-w-3xl flex-col h-[calc(100vh-8.5rem)] space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-gray-900">AI Doubt Solver</h1>
-          <p className="mt-1 text-sm text-gray-500">Ask anything about your courses — answers grounded in your materials</p>
+          <h1 className="text-2xl font-normal text-[#1f1f1f]">Ask AI</h1>
+          <p className="text-sm text-[#5f6368]">Answers grounded in your uploaded notebook sources</p>
         </div>
         <select
           value={selectedCourse}
           onChange={e => setSelectedCourse(e.target.value)}
-          className="rounded-xl border border-gray-200 px-3 py-2 text-sm text-gray-700 outline-none focus:border-violet-500">
-          <option value="">Select a course</option>
+          className="rounded-full border border-[#e1e5ea] bg-white px-4 py-2 text-sm text-[#1f1f1f] outline-none focus:border-[#1a73e8]">
+          <option value="">Select a notebook</option>
           {courses.map(c => (
             <option key={c.id} value={c.id}>{c.title}</option>
           ))}
         </select>
       </div>
 
-      {/* Chat area */}
-      <div className="flex-1 overflow-y-auto rounded-2xl border border-gray-100 bg-white shadow-sm p-4 space-y-4">
+      {/* Chat Panel */}
+      <div className="flex-1 overflow-y-auto rounded-2xl border border-[#e1e5ea] bg-white p-5 space-y-4">
         {!messages.length ? (
-          <div className="flex flex-col items-center justify-center h-full gap-6 text-center">
-            <div className="text-5xl">💬</div>
-            <div>
-              <h3 className="text-lg font-semibold text-gray-900">Ask your AI tutor</h3>
-              <p className="mt-1 text-sm text-gray-500">I'll answer based on your uploaded course materials</p>
+          <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#e8f0fe] text-[#1a73e8]">
+              <Sparkles className="h-6 w-6" />
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 w-full max-w-sm">
+            <div>
+              <h3 className="text-base font-medium text-[#1f1f1f]">Ask anything about your notebook</h3>
+              <p className="mt-1 text-xs text-[#5f6368]">Pick a prompt below or type your own question</p>
+            </div>
+            <div className="grid w-full max-w-md gap-2 sm:grid-cols-2">
               {suggestedQuestions.map(q => (
                 <button
                   key={q}
-                  onClick={() => setInput(q)}
-                  className="rounded-xl border border-gray-100 p-3 text-left text-xs text-gray-600 hover:bg-gray-50 hover:border-violet-200 transition-colors">
+                  onClick={() => sendMessage(q)}
+                  disabled={!selectedCourse}
+                  className="rounded-2xl border border-[#e1e5ea] bg-[#f8fafd] p-3 text-left text-xs text-[#444746] hover:border-[#1a73e8] hover:bg-[#e8f0fe]/40 transition-colors disabled:opacity-50">
                   {q}
                 </button>
               ))}
@@ -113,36 +118,21 @@ export default function DoubtSolverPage() {
         ) : (
           <>
             {messages.map((msg, i) => (
-              <div key={i} className={`flex gap-3 ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                {msg.role === 'assistant' && (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-sm">
-                    🤖
-                  </div>
-                )}
-                <div className={`max-w-[80%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
-                  msg.role === 'user'
-                    ? 'bg-violet-600 text-white rounded-br-sm'
-                    : 'bg-gray-50 text-gray-800 rounded-bl-sm'
-                }`}>
+              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div
+                  className={`max-w-[82%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                    msg.role === 'user'
+                      ? 'bg-[#e8f0fe] text-[#1f1f1f] rounded-br-sm'
+                      : 'bg-[#f8fafd] border border-[#e1e5ea] text-[#1f1f1f] rounded-bl-sm'
+                  }`}>
                   <p className="whitespace-pre-wrap">{msg.content}</p>
                 </div>
-                {msg.role === 'user' && (
-                  <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-600 text-sm text-white font-semibold">
-                    U
-                  </div>
-                )}
               </div>
             ))}
             {loading && (
-              <div className="flex gap-3">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-100 text-sm">🤖</div>
-                <div className="rounded-2xl bg-gray-50 px-4 py-3">
-                  <div className="flex gap-1">
-                    {[0, 1, 2].map(i => (
-                      <div key={i} className="h-2 w-2 rounded-full bg-gray-400 animate-bounce" style={{ animationDelay: `${i * 0.1}s` }} />
-                    ))}
-                  </div>
-                </div>
+              <div className="flex items-center gap-2 text-xs text-[#5f6368]">
+                <Loader2 className="h-4 w-4 animate-spin text-[#1a73e8]" />
+                Thinking…
               </div>
             )}
             <div ref={bottomRef} />
@@ -150,22 +140,22 @@ export default function DoubtSolverPage() {
         )}
       </div>
 
-      {/* Input */}
-      <div className="flex gap-3">
+      {/* Prompt bar */}
+      <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-white px-4 py-2">
         <input
           type="text"
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-          placeholder="Ask a question about your course…"
+          placeholder={selectedCourse ? 'Ask a question about your sources…' : 'Create or select a notebook first…'}
           disabled={!selectedCourse}
-          className="flex-1 rounded-xl border border-gray-200 px-4 py-3 text-sm outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 disabled:opacity-50"
+          className="flex-1 bg-transparent text-sm text-[#1f1f1f] placeholder-[#80868b] outline-none disabled:opacity-50"
         />
         <button
-          onClick={sendMessage}
+          onClick={() => sendMessage()}
           disabled={loading || !input.trim() || !selectedCourse}
-          className="rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white hover:bg-violet-700 disabled:opacity-60 transition-colors">
-          {loading ? '…' : 'Send'}
+          className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors">
+          <Send className="h-4 w-4" />
         </button>
       </div>
     </div>

@@ -1,7 +1,8 @@
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
-import { AppSidebar } from '@/components/layout/app-sidebar'
 import { AppHeader } from '@/components/layout/app-header'
+
+export const instant = false
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const supabase = await createClient()
@@ -16,14 +17,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     .single()
 
   return (
-    <div className="flex h-screen overflow-hidden bg-gray-50">
-      <AppSidebar user={profile} />
-      <div className="flex flex-1 flex-col overflow-hidden">
-        <AppHeader user={profile} />
-        <main className="flex-1 overflow-y-auto p-6">
-          {children}
-        </main>
-      </div>
+    <div className="flex min-h-screen flex-col bg-[#f8fafd]">
+      <AppHeader user={profile ?? { email: user.email ?? '', full_name: null }} />
+      <main className="mx-auto w-full max-w-[1440px] flex-1 px-4 py-6 sm:px-6">
+        {children}
+      </main>
     </div>
   )
 }

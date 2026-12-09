@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
+import { BookOpen, FileText, Play, Brain, HelpCircle, Sparkles, Check, ArrowRight } from 'lucide-react'
+
+export const instant = false
 
 export default async function HomePage() {
   const supabase = await createClient()
@@ -9,207 +12,227 @@ export default async function HomePage() {
   if (user) redirect('/dashboard')
 
   return (
-    <div className="min-h-screen bg-white">
-      {/* Navigation */}
-      <nav className="fixed top-0 z-50 w-full border-b border-gray-100 bg-white/80 backdrop-blur-sm">
-        <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
-          <Link href="/" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-600">
-              <span className="text-sm font-bold text-white">L</span>
+    <div className="min-h-screen bg-[#f8fafd] text-[#1f1f1f]">
+      {/* Clean NotebookLM-style Navbar */}
+      <nav className="sticky top-0 z-50 border-b border-[#e1e5ea] bg-white/90 backdrop-blur-sm">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
+          <Link href="/" className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#1a73e8] text-white">
+              <BookOpen className="h-4 w-4" />
             </div>
-            <span className="text-lg font-semibold text-gray-900">Learnify</span>
+            <span className="text-lg font-medium tracking-tight text-[#1f1f1f]">Learnify</span>
           </Link>
-          <div className="hidden items-center gap-8 md:flex">
-            <Link href="#features" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">Features</Link>
-            <Link href="#how-it-works" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">How it works</Link>
-            <Link href="#pricing" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">Pricing</Link>
+
+          <div className="hidden items-center gap-7 md:flex">
+            <Link href="#how-it-works" className="text-sm text-[#444746] hover:text-[#1f1f1f] transition-colors">How it works</Link>
+            <Link href="#features" className="text-sm text-[#444746] hover:text-[#1f1f1f] transition-colors">Features</Link>
+            <Link href="#pricing" className="text-sm text-[#444746] hover:text-[#1f1f1f] transition-colors">Pricing</Link>
           </div>
-          <div className="flex items-center gap-3">
-            <Link href="/login" className="text-sm text-gray-600 hover:text-gray-900 transition-colors">Sign in</Link>
-            <Link href="/register" className="rounded-lg bg-violet-600 px-4 py-2 text-sm font-medium text-white hover:bg-violet-700 transition-colors">
-              Start for free
+
+          <div className="flex items-center gap-2.5">
+            <Link href="/login" className="rounded-full px-4 py-2 text-sm font-medium text-[#444746] hover:bg-[#f0f4f9] transition-colors">
+              Sign in
+            </Link>
+            <Link href="/register" className="rounded-full bg-[#1a73e8] px-5 py-2 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors">
+              Start Learning for Free
             </Link>
           </div>
         </div>
       </nav>
 
       {/* Hero */}
-      <section className="relative flex min-h-screen flex-col items-center justify-center px-6 pt-20 text-center">
-        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-violet-50/50 via-white to-white" />
-        <div className="absolute inset-0 -z-10 opacity-30"
-          style={{ backgroundImage: 'radial-gradient(circle at 50% 20%, rgba(139, 92, 246, 0.15) 0%, transparent 60%)' }} />
-
-        <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-violet-100 bg-violet-50 px-4 py-1.5 text-sm text-violet-700">
-          <span className="h-1.5 w-1.5 rounded-full bg-violet-500" />
-          AI-Powered Visual Learning — Now Available
-        </div>
-
-        <h1 className="mb-6 max-w-4xl text-5xl font-bold tracking-tight text-gray-900 md:text-7xl">
-          Stop Reading.{' '}
-          <span className="bg-gradient-to-r from-violet-600 to-indigo-600 bg-clip-text text-transparent">
-            Start Understanding.
-          </span>
-        </h1>
-
-        <p className="mb-10 max-w-2xl text-lg text-gray-500 md:text-xl">
-          Turn your textbooks, PDFs and lecture slides into animated video lessons, interactive quizzes and personalized flashcards.
-          Your entire syllabus, explained visually.
-        </p>
-
-        <div className="flex flex-col items-center gap-4 sm:flex-row">
-          <Link href="/register"
-            className="rounded-xl bg-violet-600 px-8 py-4 text-base font-semibold text-white shadow-lg shadow-violet-200 hover:bg-violet-700 transition-all hover:shadow-violet-300 hover:-translate-y-0.5">
-            Start Learning for Free
-          </Link>
-          <Link href="#how-it-works"
-            className="flex items-center gap-2 rounded-xl border border-gray-200 px-8 py-4 text-base font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 transition-all">
-            <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z" />
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            See How It Works
-          </Link>
-        </div>
-
-        {/* Social proof */}
-        <p className="mt-8 text-sm text-gray-400">
-          Trusted by students at top universities worldwide
-        </p>
-      </section>
-
-      {/* Features */}
-      <section id="features" className="py-24 px-6">
-        <div className="mx-auto max-w-7xl">
-          <div className="mb-16 text-center">
-            <h2 className="mb-4 text-4xl font-bold text-gray-900">Your personal AI classroom</h2>
-            <p className="text-lg text-gray-500">Everything you need to master your syllabus</p>
+      <section className="px-4 pt-16 pb-12 text-center sm:px-6 md:pt-24">
+        <div className="mx-auto max-w-3xl">
+          <div className="mb-6 inline-flex items-center gap-2 rounded-full border border-[#d2e3fc] bg-[#e8f0fe] px-4 py-1.5 text-xs font-medium text-[#1a73e8]">
+            <Sparkles className="h-3.5 w-3.5" />
+            Your personal AI visual classroom
           </div>
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {features.map((feature) => (
-              <div key={feature.title} className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm hover:shadow-md transition-shadow">
-                <div className={`mb-4 flex h-10 w-10 items-center justify-center rounded-xl ${feature.iconBg}`}>
-                  <span className="text-xl">{feature.icon}</span>
-                </div>
-                <h3 className="mb-2 text-lg font-semibold text-gray-900">{feature.title}</h3>
-                <p className="text-sm text-gray-500 leading-relaxed">{feature.description}</p>
+
+          <h1 className="text-4xl font-normal tracking-tight text-[#1f1f1f] sm:text-6xl">
+            Stop Reading.{' '}
+            <span className="font-medium text-[#1a73e8]">Start Understanding.</span>
+          </h1>
+
+          <p className="mx-auto mt-6 max-w-2xl text-base text-[#5f6368] sm:text-lg leading-relaxed">
+            Turn your textbooks, PDFs and lecture slides into animated video lessons, interactive quizzes and personalized flashcards. Your entire syllabus, explained visually.
+          </p>
+
+          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <Link
+              href="/register"
+              className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] px-7 py-3.5 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors">
+              Start Learning for Free
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              href="#how-it-works"
+              className="inline-flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-white px-7 py-3.5 text-sm font-medium text-[#1f1f1f] hover:bg-[#f0f4f9] transition-colors">
+              See How It Works
+            </Link>
+          </div>
+        </div>
+
+        {/* Authentic NotebookLM-style 3-Panel Product Preview */}
+        <div className="mx-auto mt-14 max-w-5xl rounded-3xl border border-[#e1e5ea] bg-[#f0f4f9] p-3 sm:p-4 text-left">
+          <div className="grid gap-3 md:grid-cols-12">
+            {/* Sources Panel */}
+            <div className="rounded-2xl border border-[#e1e5ea] bg-white p-4 md:col-span-3 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-[#1f1f1f]">Sources</span>
+                <span className="rounded-full bg-[#f0f4f9] px-2 py-0.5 text-[10px] text-[#5f6368]">3 files</span>
               </div>
-            ))}
+              {['Unit 1 Intro.pdf', 'Data Link.pptx', 'Network Layer.pdf'].map(name => (
+                <div key={name} className="flex items-center gap-2.5 rounded-xl bg-[#f8fafd] px-3 py-2 text-xs text-[#1f1f1f]">
+                  <FileText className="h-3.5 w-3.5 shrink-0 text-[#1a73e8]" />
+                  <span className="truncate">{name}</span>
+                </div>
+              ))}
+            </div>
+
+            {/* Center Chat & Explanation Panel */}
+            <div className="rounded-2xl border border-[#e1e5ea] bg-white p-4 md:col-span-5 flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-medium text-[#1f1f1f]">Computer Networks</span>
+                  <span className="rounded-full bg-[#e6f4ea] px-2.5 py-0.5 text-[10px] font-medium text-[#137333]">Grounded</span>
+                </div>
+                <div className="rounded-2xl bg-[#f8fafd] border border-[#f0f4f9] p-3.5 text-xs leading-relaxed text-[#444746]">
+                  <p className="font-medium text-[#1f1f1f] mb-1">TCP Three-Way Handshake</p>
+                  Think of initiating a TCP connection like making a phone call: you say &ldquo;Hello?&rdquo; (SYN), they reply &ldquo;I hear you, ready!&rdquo; (SYN-ACK), and you confirm &ldquo;Great, let&apos;s talk&rdquo; (ACK).
+                  <span className="ml-1 inline-block rounded-full bg-[#e8f0fe] px-2 py-0.5 text-[10px] text-[#1a73e8]">Unit 1 Intro.pdf · p.14</span>
+                </div>
+              </div>
+              <div className="rounded-full border border-[#e1e5ea] bg-[#f8fafd] px-4 py-2 text-xs text-[#80868b]">
+                Ask anything about your 3 sources…
+              </div>
+            </div>
+
+            {/* Right Studio Panel */}
+            <div className="rounded-2xl border border-[#e1e5ea] bg-white p-4 md:col-span-4 space-y-3">
+              <span className="text-xs font-medium text-[#1f1f1f] block">Studio</span>
+              <div className="grid grid-cols-2 gap-2">
+                <div className="rounded-xl bg-[#e8f0fe]/60 p-2.5">
+                  <Play className="h-3.5 w-3.5 text-[#1a73e8] mb-1" />
+                  <p className="text-[11px] font-medium text-[#1f1f1f]">Video Lessons</p>
+                  <p className="text-[10px] text-[#5f6368]">12 animated</p>
+                </div>
+                <div className="rounded-xl bg-[#fef7e0]/70 p-2.5">
+                  <Brain className="h-3.5 w-3.5 text-[#b06000] mb-1" />
+                  <p className="text-[11px] font-medium text-[#1f1f1f]">Flashcards</p>
+                  <p className="text-[10px] text-[#5f6368]">24 cards</p>
+                </div>
+                <div className="rounded-xl bg-[#e6f4ea]/70 p-2.5">
+                  <HelpCircle className="h-3.5 w-3.5 text-[#137333] mb-1" />
+                  <p className="text-[11px] font-medium text-[#1f1f1f]">Optional Quiz</p>
+                  <p className="text-[10px] text-[#5f6368]">Always skippable</p>
+                </div>
+                <div className="rounded-xl bg-[#f3e8fd]/70 p-2.5">
+                  <BookOpen className="h-3.5 w-3.5 text-[#7627bb] mb-1" />
+                  <p className="text-[11px] font-medium text-[#1f1f1f]">Study Guide</p>
+                  <p className="text-[10px] text-[#5f6368]">Key formulas</p>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* How it works */}
-      <section id="how-it-works" className="bg-gray-50 py-24 px-6">
-        <div className="mx-auto max-w-4xl">
-          <div className="mb-16 text-center">
-            <h2 className="mb-4 text-4xl font-bold text-gray-900">From upload to understanding</h2>
-            <p className="text-lg text-gray-500">Four simple steps to transform any study material</p>
-          </div>
-          <div className="space-y-8">
-            {steps.map((step, i) => (
-              <div key={step.title} className="flex gap-6">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600 text-sm font-bold text-white">
-                  {i + 1}
-                </div>
-                <div className="pt-1.5">
-                  <h3 className="mb-1 text-lg font-semibold text-gray-900">{step.title}</h3>
-                  <p className="text-gray-500">{step.description}</p>
-                </div>
+      <section id="how-it-works" className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-normal text-[#1f1f1f]">Simple from start to finish</h2>
+          <p className="mt-2 text-sm text-[#5f6368]">Four clean steps to turn dense syllabi into clear visual understanding</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {steps.map((step, i) => (
+            <div key={step.title} className="rounded-2xl border border-[#e1e5ea] bg-white p-5">
+              <div className="mb-4 flex h-8 w-8 items-center justify-center rounded-full bg-[#e8f0fe] text-xs font-semibold text-[#1a73e8]">
+                {i + 1}
               </div>
-            ))}
-          </div>
+              <h3 className="text-sm font-medium text-[#1f1f1f]">{step.title}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#5f6368]">{step.description}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Features */}
+      <section id="features" className="mx-auto max-w-5xl px-4 py-16 sm:px-6">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-normal text-[#1f1f1f]">Everything inside one calm workspace</h2>
+          <p className="mt-2 text-sm text-[#5f6368]">Designed so anyone can focus on learning instead of fighting menus</p>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {features.map(f => (
+            <div key={f.title} className="rounded-2xl border border-[#e1e5ea] bg-white p-6">
+              <div className="mb-3 text-2xl">{f.icon}</div>
+              <h3 className="text-base font-medium text-[#1f1f1f]">{f.title}</h3>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#5f6368]">{f.description}</p>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* Pricing */}
-      <section id="pricing" className="py-24 px-6">
-        <div className="mx-auto max-w-5xl">
-          <div className="mb-16 text-center">
-            <h2 className="mb-4 text-4xl font-bold text-gray-900">Simple, transparent pricing</h2>
-            <p className="text-lg text-gray-500">Start for free. Upgrade when you need more.</p>
-          </div>
-          <div className="grid gap-8 md:grid-cols-3">
-            {plans.map((plan) => (
-              <div key={plan.name}
-                className={`rounded-2xl border p-8 ${plan.featured ? 'border-violet-200 bg-violet-50 shadow-lg shadow-violet-100' : 'border-gray-100 bg-white'}`}>
+      <section id="pricing" className="mx-auto max-w-5xl px-4 py-20 sm:px-6">
+        <div className="mb-12 text-center">
+          <h2 className="text-3xl font-normal text-[#1f1f1f]">Simple pricing</h2>
+          <p className="mt-2 text-sm text-[#5f6368]">Start for free. Upgrade when you need more notebooks.</p>
+        </div>
+        <div className="grid gap-5 md:grid-cols-3">
+          {plans.map(plan => (
+            <div
+              key={plan.name}
+              className={`flex flex-col rounded-2xl border p-6 bg-white ${
+                plan.featured ? 'border-[#1a73e8] ring-1 ring-[#1a73e8]' : 'border-[#e1e5ea]'
+              }`}>
+              <div className="flex items-center justify-between mb-2">
+                <h3 className="text-base font-medium text-[#1f1f1f]">{plan.name}</h3>
                 {plan.featured && (
-                  <div className="mb-4 inline-block rounded-full bg-violet-600 px-3 py-1 text-xs font-medium text-white">Most Popular</div>
+                  <span className="rounded-full bg-[#e8f0fe] px-2.5 py-0.5 text-[11px] font-medium text-[#1a73e8]">
+                    Popular
+                  </span>
                 )}
-                <h3 className="mb-2 text-xl font-semibold text-gray-900">{plan.name}</h3>
-                <div className="mb-4">
-                  <span className="text-4xl font-bold text-gray-900">{plan.price}</span>
-                  {plan.price !== 'Free' && <span className="text-gray-500">/month</span>}
-                </div>
-                <p className="mb-6 text-sm text-gray-500">{plan.description}</p>
-                <ul className="mb-8 space-y-3">
-                  {plan.features.map(f => (
-                    <li key={f} className="flex items-center gap-2 text-sm text-gray-700">
-                      <svg className="h-4 w-4 shrink-0 text-violet-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-                      </svg>
-                      {f}
-                    </li>
-                  ))}
-                </ul>
-                <Link href="/register"
-                  className={`block w-full rounded-xl py-3 text-center text-sm font-semibold transition-colors ${
-                    plan.featured
-                      ? 'bg-violet-600 text-white hover:bg-violet-700'
-                      : 'border border-gray-200 text-gray-700 hover:bg-gray-50'
-                  }`}>
-                  {plan.cta}
-                </Link>
               </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section className="bg-gray-50 py-24 px-6">
-        <div className="mx-auto max-w-3xl">
-          <h2 className="mb-12 text-center text-4xl font-bold text-gray-900">Frequently asked questions</h2>
-          <div className="space-y-6">
-            {faqs.map((faq) => (
-              <details key={faq.q} className="group rounded-2xl border border-gray-100 bg-white p-6">
-                <summary className="cursor-pointer text-base font-medium text-gray-900 list-none flex items-center justify-between">
-                  {faq.q}
-                  <svg className="h-5 w-5 text-gray-400 group-open:rotate-180 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                  </svg>
-                </summary>
-                <p className="mt-3 text-sm text-gray-500 leading-relaxed">{faq.a}</p>
-              </details>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
-      <section className="py-24 px-6">
-        <div className="mx-auto max-w-2xl text-center">
-          <h2 className="mb-4 text-4xl font-bold text-gray-900">Ready to learn differently?</h2>
-          <p className="mb-8 text-lg text-gray-500">Join thousands of students who study smarter with Learnify.</p>
-          <Link href="/register"
-            className="inline-block rounded-xl bg-violet-600 px-10 py-4 text-base font-semibold text-white shadow-lg shadow-violet-200 hover:bg-violet-700 transition-all">
-            Get Started Free
-          </Link>
+              <div className="mb-4">
+                <span className="text-3xl font-medium text-[#1f1f1f]">{plan.price}</span>
+                {plan.price !== 'Free' && <span className="text-xs text-[#5f6368]">/month</span>}
+              </div>
+              <ul className="mb-6 flex-1 space-y-2.5">
+                {plan.features.map(feat => (
+                  <li key={feat} className="flex items-center gap-2 text-xs text-[#444746]">
+                    <Check className="h-3.5 w-3.5 shrink-0 text-[#1a73e8]" />
+                    {feat}
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/register"
+                className={`block w-full rounded-full py-2.5 text-center text-xs font-medium transition-colors ${
+                  plan.featured
+                    ? 'bg-[#1a73e8] text-white hover:bg-[#1557b0]'
+                    : 'border border-[#e1e5ea] text-[#1f1f1f] hover:bg-[#f0f4f9]'
+                }`}>
+                {plan.cta}
+              </Link>
+            </div>
+          ))}
         </div>
       </section>
 
       {/* Footer */}
-      <footer className="border-t border-gray-100 py-12 px-6">
-        <div className="mx-auto max-w-7xl flex flex-col items-center justify-between gap-6 md:flex-row">
+      <footer className="border-t border-[#e1e5ea] bg-white py-10 px-4 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 sm:flex-row">
           <div className="flex items-center gap-2">
-            <div className="flex h-6 w-6 items-center justify-center rounded bg-violet-600">
-              <span className="text-xs font-bold text-white">L</span>
+            <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-[#1a73e8] text-white">
+              <BookOpen className="h-3.5 w-3.5" />
             </div>
-            <span className="font-semibold text-gray-900">Learnify</span>
+            <span className="text-sm font-medium text-[#1f1f1f]">Learnify</span>
           </div>
-          <p className="text-sm text-gray-400">© 2024 Learnify. All rights reserved.</p>
-          <div className="flex items-center gap-6">
-            <Link href="/privacy" className="text-sm text-gray-400 hover:text-gray-600">Privacy</Link>
-            <Link href="/terms" className="text-sm text-gray-400 hover:text-gray-600">Terms</Link>
+          <p className="text-xs text-[#5f6368]">Stop Reading. Start Understanding.</p>
+          <div className="flex items-center gap-5 text-xs text-[#5f6368]">
+            <Link href="/privacy" className="hover:text-[#1f1f1f]">Privacy</Link>
+            <Link href="/terms" className="hover:text-[#1f1f1f]">Terms</Link>
           </div>
         </div>
       </footer>
@@ -217,53 +240,42 @@ export default async function HomePage() {
   )
 }
 
-const features = [
-  { icon: '🎬', iconBg: 'bg-violet-50', title: 'Animated Video Lessons', description: 'Every concept gets a custom animated explanation with real-world analogies, not just text narration.' },
-  { icon: '🧠', iconBg: 'bg-blue-50', title: 'Smart Document Understanding', description: 'Upload PDFs, PPTs, DOCX files and our AI identifies chapters, concepts, and learning sequences automatically.' },
-  { icon: '📝', iconBg: 'bg-green-50', title: 'AI Flashcards', description: 'Automatically generated flashcards with spaced repetition ensure you remember everything.' },
-  { icon: '❓', iconBg: 'bg-orange-50', title: 'Optional Quizzes', description: 'Test your understanding with concept-based quizzes. Always skippable — learn at your own pace.' },
-  { icon: '💬', iconBg: 'bg-pink-50', title: 'AI Doubt Solver', description: 'Ask any question about your uploaded materials and get answers grounded in your documents.' },
-  { icon: '📋', iconBg: 'bg-yellow-50', title: 'Smart Revision Notes', description: 'Auto-generated concise notes with key formulas, definitions and exam points, exportable as PDF.' },
+const steps = [
+  { title: 'Add your sources', description: 'Drop PDFs, PowerPoints, Word docs, or EPUB textbooks into a notebook.' },
+  { title: 'Approve the outline', description: 'Review the detected chapters and concepts, rename or remove anything you want.' },
+  { title: 'Watch visual lessons', description: 'Learn with step-by-step diagrams, analogies, and explanations.' },
+  { title: 'Revise effortlessly', description: 'Use optional quizzes, spaced-repetition flashcards, and source-grounded chat.' },
 ]
 
-const steps = [
-  { title: 'Upload your study materials', description: 'Drag and drop your PDFs, PPTs, DOCX files, or EPUBs. Support for multiple files in a single course.' },
-  { title: 'AI understands your content', description: 'Our AI reads and understands every page, identifies concepts, chapters, diagrams and creates a structured learning path.' },
-  { title: 'Review and approve the outline', description: 'See the auto-generated course outline. Add, remove, or reorder topics before generation begins.' },
-  { title: 'Watch, quiz, and master', description: 'Stream animated lessons as they generate, review flashcards, solve doubts, and track your progress.' },
+const features = [
+  { icon: '🎬', title: 'Visual Concept Lessons', description: 'Animated explanations and real-world analogies instead of reading walls of text.' },
+  { icon: '📚', title: 'Multi-Source Notebooks', description: 'Combine lecture slides, textbook chapters, and notes in one clean workspace.' },
+  { icon: '💬', title: 'Source-Grounded Chat', description: 'Ask questions and get clear answers linked back to your uploaded materials.' },
+  { icon: '🧠', title: 'Auto Flashcards', description: 'Tap-to-flip flashcards with spaced repetition built directly from each lesson.' },
+  { icon: '❓', title: 'Always-Optional Quizzes', description: 'Check your understanding with conceptual questions — or skip anytime.' },
+  { icon: '📋', title: 'Concise Study Guides', description: 'Key definitions, formulas, and takeaways organized automatically.' },
 ]
 
 const plans = [
   {
     name: 'Free',
     price: 'Free',
-    description: 'Perfect for getting started',
-    features: ['2 courses', '20 lessons per month', 'Basic flashcards', 'AI doubt solver (10/day)', 'PDF export'],
+    features: ['2 notebooks', '20 lessons per month', 'Flashcards & quizzes', 'Source-grounded AI chat'],
     cta: 'Get started free',
-    featured: false
+    featured: false,
   },
   {
     name: 'Student',
     price: '$9',
-    description: 'Everything you need for a semester',
-    features: ['10 courses', '100 lessons per month', 'Advanced flashcards + spaced repetition', 'Unlimited AI doubts', 'Revision notes', 'Priority generation'],
+    features: ['10 notebooks', '100 lessons per month', 'Spaced repetition', 'Unlimited AI doubts', 'Study guides'],
     cta: 'Start free trial',
-    featured: true
+    featured: true,
   },
   {
     name: 'Pro',
     price: '$19',
-    description: 'For serious learners',
-    features: ['Unlimited courses', 'Unlimited lessons', 'All features', 'Custom voice selection', 'Multilingual support', 'API access'],
-    cta: 'Go pro',
-    featured: false
-  }
-]
-
-const faqs = [
-  { q: 'What file formats are supported?', a: 'Learnify supports PDF, PowerPoint (PPT/PPTX), Word documents (DOCX), and EPUB files. You can upload multiple files for a single course.' },
-  { q: 'How is this different from an AI summarizer?', a: 'We don\'t summarize — we teach. Learnify generates animated video lessons that explain concepts visually, with real-world analogies, step-by-step demonstrations, and interactive quizzes. It\'s a complete learning experience, not just extracted text.' },
-  { q: 'How long does it take to generate a course?', a: 'Processing depends on document size and number of lessons. Typically, the first lesson is ready within 2-3 minutes. You can start watching completed lessons while others are still generating.' },
-  { q: 'Are my documents kept private?', a: 'Yes. Your uploaded documents are stored securely with encryption and are only accessible by your account. We never use your documents to train AI models.' },
-  { q: 'Can I use this without an API key?', a: 'Yes! Learnify includes a demo mode so you can explore the platform interface without any API credentials. Connect your preferred AI provider when you\'re ready.' },
+    features: ['Unlimited notebooks', 'Unlimited lessons', 'Priority generation', 'Custom voices & export'],
+    cta: 'Go Pro',
+    featured: false,
+  },
 ]

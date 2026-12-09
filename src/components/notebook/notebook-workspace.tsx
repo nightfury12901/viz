@@ -1,0 +1,476 @@
+'use client'
+
+import { useState, useRef, useEffect } from 'react'
+import Link from 'next/link'
+import {
+  FileText, Plus, Send, Sparkles, Play, Brain, HelpCircle, BookOpen,
+  CheckCircle2, Loader2, Clock, AlertCircle, ChevronRight, Layers, ArrowLeft
+} from 'lucide-react'
+import type { Course, Document, Chapter, Lesson } from '@/types'
+
+interface NotebookWorkspaceProps {
+  course: Course
+  documents: Document[]
+  chapters: (Chapter & { lessons: Lesson[] })[]
+}
+
+interface ChatMessage {
+  role: 'user' | 'assistant'
+  content: string
+  sources?: { filename: string; page?: number }[]
+}
+
+export function NotebookWorkspace({ course, documents, chapters }: NotebookWorkspaceProps) {
+  const [mobilePanel, setMobilePanel] = useState<'sources' | 'chat' | 'studio'>('chat')
+  const [selectedDocs, setSelectedDocs] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(documents.map(d => [d.id, true]))
+  )
+  const [messages, setMessages] = useState<ChatMessage[]>([])
+  const [input, setInput] = useState('')
+  const [asking, setAsking] = useState(false)
+  const chatEndRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [messages])
+
+  const allLessons = chapters.flatMap(ch =>
+    [...(ch.lessons ?? [])].sort((a, b) => a.position - b.position)
+  )
+  const completedLessons = allLessons.filter(l => l.generation_status === 'completed')
+  const firstWatchable = completedLessons[0]
+  const activeSourceCount = Object.values(selectedDocs).filter(Boolean).length
+
+  const toggleDoc = (id: string) => {
+    setSelectedDocs(prev => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const handleAsk = async (promptText?: string) => {
+    const query = (promptText ?? input).trim()
+    if (!query || asking) return
+
+    setMessages(prev => [...prev, { role: 'user', content: query }])
+    if (!promptText) setInput('')
+    setAsking(true)
+
+    try {
+      const res = await fetch('/api/ai/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: query, courseId: course.id }),
+      })
+      const data = await res.json()
+      setMessages(prev => [
+        ...prev,
+        {
+          role: 'assistant',
+          content: data.answer ?? 'Sorry, I could not generate an answer right now.',
+          sources: data.sources,
+        },
+      ])
+    } catch {
+      setMessages(prev => [
+        ...prev,
+        { role: 'assistant', content: 'Something went wrong while querying your sources. Please try again.' },
+      ])
+    } finally {
+      setAsking(false)
+    }
+  }
+
+  const starterPrompts = [
+    'Summarize the key concepts in this notebook',
+    'Explain the hardest topic with a simple analogy',
+    'What are the most important terms to remember?',
+  ]
+
+  return (
+    <div className="space-y-4">
+      {/* Minimal NotebookLM Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link
+            href="/dashboard"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e1e5ea] bg-white text-[#444746] hover:bg-[#f0f4f9] transition-colors"
+            title="Back to notebooks">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5">
+              <h1 className="truncate text-xl font-medium text-[#1f1f1f]">{course.title}</h1>
+              <CourseStatusPill status={course.status} />
+            </div>
+            {course.description && (
+              <p className="truncate text-xs text-[#5f6368]">{course.description}</p>
+            )}
+          </div>
+        </div>
+
+        {course.status === 'outline_ready' && (
+          <Link
+            href={`/courses/${course.id}/outline`}
+            className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors">
+            <Sparkles className="h-4 w-4" />
+            Review &amp; Approve Outline
+          </Link>
+        )}
+      </div>
+
+      {/* Mobile Panel Switcher */}
+      <div className="flex rounded-full border border-[#e1e5ea] bg-white p-1 lg:hidden">
+        {(['sources', 'chat', 'studio'] as const).map(tab => (
+          <button
+            key={tab}
+            onClick={() => setMobilePanel(tab)}
+            className={`flex-1 rounded-full py-2 text-xs font-medium capitalize transition-colors ${
+              mobilePanel === tab ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368]'
+            }`}>
+            {tab === 'sources' ? `Sources (${documents.length})` : tab === 'chat' ? 'Chat' : `Studio (${allLessons.length})`}
+          </button>
+        ))}
+      </div>
+
+      {/* 3-Panel NotebookLM Workspace */}
+      <div className="grid gap-4 lg:grid-cols-12 lg:h-[calc(100vh-10.5rem)]">
+        {/* LEFT PANEL: SOURCES */}
+        <section
+          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-3 ${
+            mobilePanel === 'sources' ? 'flex min-h-[60vh]' : 'hidden lg:flex'
+          }`}>
+          <div className="flex items-center justify-between border-b border-[#f0f4f9] px-4 py-3.5">
+            <h2 className="text-sm font-medium text-[#1f1f1f]">Sources</h2>
+            <Link
+              href="/courses/new"
+              className="inline-flex items-center gap-1 rounded-full border border-[#e1e5ea] px-3 py-1 text-xs font-medium text-[#444746] hover:bg-[#f0f4f9] transition-colors">
+              <Plus className="h-3.5 w-3.5" />
+              Add
+            </Link>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-3 space-y-1.5">
+            {documents.length === 0 ? (
+              <div className="flex h-full flex-col items-center justify-center py-12 text-center px-4">
+                <FileText className="h-8 w-8 text-[#c7d0db] mb-2" />
+                <p className="text-xs text-[#5f6368]">No source files uploaded yet.</p>
+              </div>
+            ) : (
+              documents.map(doc => (
+                <label
+                  key={doc.id}
+                  className="flex cursor-pointer items-start gap-3 rounded-xl p-2.5 hover:bg-[#f8fafd] transition-colors">
+                  <input
+                    type="checkbox"
+                    checked={!!selectedDocs[doc.id]}
+                    onChange={() => toggleDoc(doc.id)}
+                    className="mt-1 h-4 w-4 rounded accent-[#1a73e8]"
+                  />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm text-[#1f1f1f]">{doc.filename}</p>
+                    <div className="mt-1 flex items-center gap-2 text-[11px] text-[#5f6368]">
+                      <span className="rounded bg-[#f0f4f9] px-1.5 py-0.5 font-medium uppercase">
+                        {doc.file_type}
+                      </span>
+                      {doc.page_count && <span>{doc.page_count} pages</span>}
+                      <span className="capitalize">· {doc.processing_status}</span>
+                    </div>
+                  </div>
+                </label>
+              ))
+            )}
+          </div>
+
+          <div className="border-t border-[#f0f4f9] bg-[#f8fafd] px-4 py-2.5 text-xs text-[#5f6368]">
+            {activeSourceCount} of {documents.length} source{documents.length !== 1 ? 's' : ''} selected
+          </div>
+        </section>
+
+        {/* CENTER PANEL: NOTEBOOK GUIDE & CHAT */}
+        <section
+          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-5 ${
+            mobilePanel === 'chat' ? 'flex min-h-[65vh]' : 'hidden lg:flex'
+          }`}>
+          <div className="flex items-center justify-between border-b border-[#f0f4f9] px-5 py-3.5">
+            <h2 className="text-sm font-medium text-[#1f1f1f]">Chat</h2>
+            <span className="text-xs text-[#5f6368]">Grounded in {activeSourceCount} source{activeSourceCount !== 1 ? 's' : ''}</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-5 space-y-5">
+            {/* Notebook Guide Summary Card */}
+            <div className="rounded-2xl bg-[#f0f4f9] p-4 space-y-3">
+              <div className="flex items-center gap-2 text-sm font-medium text-[#1f1f1f]">
+                <span className="text-lg">📘</span>
+                <span>{course.title}</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[#444746]">
+                {course.description ||
+                  `This notebook transforms your ${documents.length} uploaded source${documents.length !== 1 ? 's' : ''} into ${allLessons.length} visual lessons, quizzes, and flashcards.`}
+              </p>
+
+              {course.status === 'outline_ready' && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 border border-[#e1e5ea]">
+                  <span className="text-xs font-medium text-[#b06000]">
+                    Course outline is ready for review
+                  </span>
+                  <Link
+                    href={`/courses/${course.id}/outline`}
+                    className="rounded-full bg-[#1a73e8] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1557b0]">
+                    Review outline
+                  </Link>
+                </div>
+              )}
+
+              {(course.status === 'processing' || course.status === 'created') && (
+                <div className="flex items-center gap-2 text-xs text-[#1a73e8]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>Analyzing your documents and identifying chapters…</span>
+                </div>
+              )}
+
+              {course.status === 'generating' && (
+                <div className="flex items-center gap-2 text-xs text-[#7627bb]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>
+                    Generating lessons ({completedLessons.length}/{allLessons.length} ready) — you can watch completed lessons now.
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {/* Starter Suggestions or Chat History */}
+            {messages.length === 0 ? (
+              <div className="space-y-3 pt-2">
+                <p className="text-xs font-medium text-[#5f6368]">Try asking about your sources</p>
+                <div className="flex flex-wrap gap-2">
+                  {starterPrompts.map(prompt => (
+                    <button
+                      key={prompt}
+                      onClick={() => handleAsk(prompt)}
+                      className="rounded-full border border-[#e1e5ea] bg-white px-3.5 py-2 text-xs text-[#1f1f1f] hover:border-[#1a73e8] hover:bg-[#e8f0fe]/50 transition-colors text-left">
+                      {prompt}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {messages.map((msg, i) => (
+                  <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                    <div
+                      className={`max-w-[88%] rounded-2xl px-4 py-3 text-sm leading-relaxed ${
+                        msg.role === 'user'
+                          ? 'bg-[#e8f0fe] text-[#1f1f1f] rounded-br-sm'
+                          : 'bg-[#f8fafd] border border-[#e1e5ea] text-[#1f1f1f] rounded-bl-sm'
+                      }`}>
+                      <p className="whitespace-pre-wrap">{msg.content}</p>
+                      {msg.sources && msg.sources.length > 0 && (
+                        <div className="mt-2 flex flex-wrap gap-1.5 border-t border-[#e1e5ea] pt-2">
+                          {msg.sources.map((s, si) => (
+                            <span
+                              key={si}
+                              className="inline-flex items-center rounded-full bg-white px-2.5 py-0.5 text-[11px] text-[#5f6368] border border-[#e1e5ea]">
+                              {s.filename}{s.page ? ` · p.${s.page}` : ''}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                ))}
+                {asking && (
+                  <div className="flex items-center gap-2 text-xs text-[#5f6368]">
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#1a73e8]" />
+                    <span>Reading your sources…</span>
+                  </div>
+                )}
+                <div ref={chatEndRef} />
+              </div>
+            )}
+          </div>
+
+          {/* Bottom Prompt Input */}
+          <div className="border-t border-[#f0f4f9] p-3">
+            <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-[#f8fafd] px-4 py-2 focus-within:border-[#1a73e8] focus-within:bg-white transition-colors">
+              <input
+                type="text"
+                value={input}
+                onChange={e => setInput(e.target.value)}
+                onKeyDown={e => e.key === 'Enter' && handleAsk()}
+                placeholder={`Ask about ${activeSourceCount} source${activeSourceCount !== 1 ? 's' : ''}…`}
+                className="flex-1 bg-transparent text-sm text-[#1f1f1f] placeholder-[#80868b] outline-none"
+              />
+              <button
+                onClick={() => handleAsk()}
+                disabled={asking || !input.trim()}
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors"
+                aria-label="Send message">
+                <Send className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* RIGHT PANEL: STUDIO */}
+        <section
+          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-4 ${
+            mobilePanel === 'studio' ? 'flex min-h-[65vh]' : 'hidden lg:flex'
+          }`}>
+          <div className="flex items-center justify-between border-b border-[#f0f4f9] px-5 py-3.5">
+            <h2 className="text-sm font-medium text-[#1f1f1f]">Studio</h2>
+            <span className="text-xs text-[#5f6368]">{completedLessons.length}/{allLessons.length} ready</span>
+          </div>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-5">
+            {/* NotebookLM Studio 2x2 Action Tiles */}
+            <div className="grid grid-cols-2 gap-2.5">
+              {firstWatchable ? (
+                <Link
+                  href={`/courses/${course.id}/lessons/${firstWatchable.id}`}
+                  className="rounded-2xl border border-[#e1e5ea] bg-[#e8f0fe]/50 p-3.5 hover:border-[#1a73e8] transition-colors">
+                  <Play className="h-4.5 w-4.5 text-[#1a73e8] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Video Lessons</p>
+                  <p className="text-[11px] text-[#5f6368] mt-0.5">{completedLessons.length} ready to watch</p>
+                </Link>
+              ) : (
+                <div className="rounded-2xl border border-[#e1e5ea] bg-[#f8fafd] p-3.5 opacity-75">
+                  <Play className="h-4.5 w-4.5 text-[#5f6368] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Video Lessons</p>
+                  <p className="text-[11px] text-[#5f6368] mt-0.5">{allLessons.length} planned</p>
+                </div>
+              )}
+
+              <Link
+                href="/flashcards"
+                className="rounded-2xl border border-[#e1e5ea] bg-[#fef7e0]/50 p-3.5 hover:border-[#f9ab00] transition-colors">
+                <Brain className="h-4.5 w-4.5 text-[#b06000] mb-2" />
+                <p className="text-xs font-medium text-[#1f1f1f]">Flashcards</p>
+                <p className="text-[11px] text-[#5f6368] mt-0.5">Spaced repetition</p>
+              </Link>
+
+              {firstWatchable ? (
+                <Link
+                  href={`/courses/${course.id}/lessons/${firstWatchable.id}?tab=quiz`}
+                  className="rounded-2xl border border-[#e1e5ea] bg-[#e6f4ea]/50 p-3.5 hover:border-[#1e8e3e] transition-colors">
+                  <HelpCircle className="h-4.5 w-4.5 text-[#137333] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Practice Quiz</p>
+                  <p className="text-[11px] text-[#5f6368] mt-0.5">Optional &amp; skippable</p>
+                </Link>
+              ) : (
+                <div className="rounded-2xl border border-[#e1e5ea] bg-[#f8fafd] p-3.5 opacity-75">
+                  <HelpCircle className="h-4.5 w-4.5 text-[#5f6368] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Practice Quiz</p>
+                  <p className="text-[11px] text-[#5f6368] mt-0.5">Generated with lessons</p>
+                </div>
+              )}
+
+              {course.status === 'outline_ready' ? (
+                <Link
+                  href={`/courses/${course.id}/outline`}
+                  className="rounded-2xl border border-[#f9ab00] bg-[#fef7e0] p-3.5 hover:bg-[#fef3c7] transition-colors">
+                  <Layers className="h-4.5 w-4.5 text-[#b06000] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Course Outline</p>
+                  <p className="text-[11px] text-[#b06000] mt-0.5">Tap to customize</p>
+                </Link>
+              ) : (
+                <Link
+                  href="/doubt-solver"
+                  className="rounded-2xl border border-[#e1e5ea] bg-[#f3e8fd]/50 p-3.5 hover:border-[#9333ea] transition-colors">
+                  <BookOpen className="h-4.5 w-4.5 text-[#7627bb] mb-2" />
+                  <p className="text-xs font-medium text-[#1f1f1f]">Study Assistant</p>
+                  <p className="text-[11px] text-[#5f6368] mt-0.5">Deep explanations</p>
+                </Link>
+              )}
+            </div>
+
+            {/* Chapters & Lessons List */}
+            <div className="space-y-3">
+              <h3 className="text-xs font-medium uppercase tracking-wider text-[#5f6368]">
+                Visual Lessons ({allLessons.length})
+              </h3>
+
+              {chapters.length === 0 ? (
+                <div className="rounded-2xl border border-dashed border-[#e1e5ea] p-6 text-center text-xs text-[#5f6368]">
+                  Lessons will appear here once your sources are processed.
+                </div>
+              ) : (
+                chapters.map((chapter, ci) => (
+                  <div key={chapter.id} className="rounded-2xl border border-[#e1e5ea] overflow-hidden">
+                    <div className="bg-[#f8fafd] px-3.5 py-2.5 border-b border-[#f0f4f9] flex items-center justify-between">
+                      <span className="text-xs font-medium text-[#1f1f1f] truncate">
+                        {ci + 1}. {chapter.title}
+                      </span>
+                      <span className="text-[11px] text-[#5f6368] shrink-0 ml-2">
+                        {chapter.lessons?.length ?? 0}
+                      </span>
+                    </div>
+                    <div className="divide-y divide-[#f0f4f9]">
+                      {[...(chapter.lessons ?? [])]
+                        .sort((a, b) => a.position - b.position)
+                        .map(lesson => {
+                          const watchable = lesson.generation_status === 'completed'
+                          const row = (
+                            <div className="flex items-center gap-3 px-3.5 py-2.5">
+                              <LessonStatusIcon status={lesson.generation_status} />
+                              <div className="min-w-0 flex-1">
+                                <p className={`truncate text-xs font-medium ${watchable ? 'text-[#1f1f1f]' : 'text-[#5f6368]'}`}>
+                                  {lesson.title}
+                                </p>
+                                {lesson.duration > 0 && (
+                                  <p className="text-[11px] text-[#80868b]">
+                                    {Math.floor(lesson.duration / 60)}:{(lesson.duration % 60).toString().padStart(2, '0')}
+                                  </p>
+                                )}
+                              </div>
+                              {watchable && <ChevronRight className="h-4 w-4 text-[#80868b] shrink-0" />}
+                            </div>
+                          )
+                          return watchable ? (
+                            <Link
+                              key={lesson.id}
+                              href={`/courses/${course.id}/lessons/${lesson.id}`}
+                              className="block hover:bg-[#f8fafd] transition-colors">
+                              {row}
+                            </Link>
+                          ) : (
+                            <div key={lesson.id}>{row}</div>
+                          )
+                        })}
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}
+
+function CourseStatusPill({ status }: { status: string }) {
+  const styles: Record<string, string> = {
+    created: 'bg-[#e8f0fe] text-[#1a73e8]',
+    processing: 'bg-[#e8f0fe] text-[#1a73e8]',
+    outline_ready: 'bg-[#fef7e0] text-[#b06000]',
+    generating: 'bg-[#f3e8fd] text-[#7627bb]',
+    ready: 'bg-[#e6f4ea] text-[#137333]',
+    failed: 'bg-[#fce8e6] text-[#c5221f]',
+  }
+  return (
+    <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${styles[status] ?? 'bg-[#f0f4f9] text-[#5f6368]'}`}>
+      {status.replace('_', ' ')}
+    </span>
+  )
+}
+
+function LessonStatusIcon({ status }: { status: string }) {
+  if (status === 'completed') {
+    return <CheckCircle2 className="h-4 w-4 shrink-0 text-[#1e8e3e]" />
+  }
+  if (status === 'failed') {
+    return <AlertCircle className="h-4 w-4 shrink-0 text-[#d93025]" />
+  }
+  if (status === 'queued') {
+    return <Clock className="h-4 w-4 shrink-0 text-[#80868b]" />
+  }
+  return <Loader2 className="h-4 w-4 shrink-0 animate-spin text-[#1a73e8]" />
+}

@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
+import { BookOpen } from 'lucide-react'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -30,66 +31,61 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 px-6">
+    <div className="flex min-h-screen items-center justify-center bg-[#f8fafd] px-4">
       <div className="w-full max-w-sm">
-        <div className="mb-8 text-center">
-          <Link href="/" className="inline-flex items-center gap-2 mb-6">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-600">
-              <span className="text-sm font-bold text-white">L</span>
+        <div className="mb-7 text-center">
+          <Link href="/" className="inline-flex items-center gap-2.5 mb-5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#1a73e8] text-white">
+              <BookOpen className="h-4.5 w-4.5" />
             </div>
-            <span className="text-xl font-semibold text-gray-900">Learnify</span>
+            <span className="text-xl font-medium text-[#1f1f1f]">Learnify</span>
           </Link>
-          <h1 className="text-2xl font-bold text-gray-900">Welcome back</h1>
-          <p className="mt-2 text-sm text-gray-500">Sign in to continue learning</p>
+          <h1 className="text-2xl font-normal text-[#1f1f1f]">Sign in to your notebooks</h1>
+          <p className="mt-1.5 text-sm text-[#5f6368]">Welcome back</p>
         </div>
 
-        <div className="rounded-2xl border border-gray-100 bg-white p-8 shadow-sm">
-          <form onSubmit={handleLogin} className="space-y-5">
+        <div className="rounded-3xl border border-[#e1e5ea] bg-white p-7">
+          <form onSubmit={handleLogin} className="space-y-4">
             {error && (
-              <div className="rounded-lg bg-red-50 p-3 text-sm text-red-600">
+              <div className="rounded-xl bg-[#fce8e6] px-3.5 py-2.5 text-xs text-[#c5221f]">
                 {error}
               </div>
             )}
             <div>
-              <label className="mb-1.5 block text-sm font-medium text-gray-700">Email</label>
+              <label className="mb-1.5 block text-xs font-medium text-[#444746]">Email</label>
               <input
                 type="email"
                 value={email}
                 onChange={e => setEmail(e.target.value)}
                 placeholder="you@example.com"
                 required
-                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 transition-all"
+                className="w-full rounded-xl border border-[#e1e5ea] bg-[#f8fafd] px-4 py-3 text-sm text-[#1f1f1f] outline-none focus:border-[#1a73e8] focus:bg-white transition-all"
               />
             </div>
             <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <label className="text-sm font-medium text-gray-700">Password</label>
-                <Link href="/forgot-password" className="text-xs text-violet-600 hover:text-violet-700">
-                  Forgot password?
-                </Link>
-              </div>
+              <label className="mb-1.5 block text-xs font-medium text-[#444746]">Password</label>
               <input
                 type="password"
                 value={password}
                 onChange={e => setPassword(e.target.value)}
                 placeholder="••••••••"
                 required
-                className="w-full rounded-xl border border-gray-200 px-4 py-3 text-sm text-gray-900 outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-100 transition-all"
+                className="w-full rounded-xl border border-[#e1e5ea] bg-[#f8fafd] px-4 py-3 text-sm text-[#1f1f1f] outline-none focus:border-[#1a73e8] focus:bg-white transition-all"
               />
             </div>
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-xl bg-violet-600 py-3 text-sm font-semibold text-white hover:bg-violet-700 transition-colors disabled:opacity-60">
+              className="w-full rounded-full bg-[#1a73e8] py-3 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors disabled:opacity-60">
               {loading ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
         </div>
 
-        <p className="mt-6 text-center text-sm text-gray-500">
-          Don't have an account?{' '}
-          <Link href="/register" className="font-medium text-violet-600 hover:text-violet-700">
-            Sign up free
+        <p className="mt-5 text-center text-xs text-[#5f6368]">
+          Don&apos;t have an account?{' '}
+          <Link href="/register" className="font-medium text-[#1a73e8] hover:underline">
+            Create one free
           </Link>
         </p>
       </div>

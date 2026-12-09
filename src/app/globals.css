@@ -1,39 +1,26 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
 
-@layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 224 71.4% 4.1%;
-    --card: 0 0% 100%;
-    --card-foreground: 224 71.4% 4.1%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 224 71.4% 4.1%;
-    --primary: 262.1 83.3% 57.8%;
-    --primary-foreground: 210 20% 98%;
-    --secondary: 220 14.3% 95.9%;
-    --secondary-foreground: 220.9 39.3% 11%;
-    --muted: 220 14.3% 95.9%;
-    --muted-foreground: 220 8.9% 46.1%;
-    --accent: 220 14.3% 95.9%;
-    --accent-foreground: 220.9 39.3% 11%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 210 20% 98%;
-    --border: 220 13% 91%;
-    --input: 220 13% 91%;
-    --ring: 262.1 83.3% 57.8%;
-    --radius: 0.75rem;
-  }
+:root {
+  --background: #f8fafd;
+  --foreground: #1f1f1f;
+  --surface: #ffffff;
+  --surface-muted: #f0f4f9;
+  --border-subtle: #e1e5ea;
+  --accent: #1a73e8;
+  --accent-soft: #e8f0fe;
 }
 
-@layer base {
-  * {
-    @apply border-border;
-  }
-  body {
-    @apply bg-background text-foreground antialiased;
-  }
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Smooth scrolling */
@@ -41,35 +28,32 @@ html {
   scroll-behavior: smooth;
 }
 
-/* Custom scrollbar */
+/* Subtle NotebookLM-style scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  @apply bg-transparent;
+  background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  @apply bg-muted-foreground/20 rounded-full;
+  background: rgba(31, 31, 31, 0.14);
+  border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  @apply bg-muted-foreground/40;
+  background: rgba(31, 31, 31, 0.28);
 }
 
-/* Video player */
-video::-webkit-media-controls-panel {
-  background: rgba(0,0,0,0.5);
-}
-
-/* Flashcard flip animation */
+/* Flashcard 3D flip animation */
 .flashcard-inner {
-  transition: transform 0.6s;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
   transform-style: preserve-3d;
 }
 .flashcard.flipped .flashcard-inner {
   transform: rotateY(180deg);
 }
-.flashcard-front, .flashcard-back {
+.flashcard-front,
+.flashcard-back {
   -webkit-backface-visibility: hidden;
   backface-visibility: hidden;
 }
@@ -77,21 +61,15 @@ video::-webkit-media-controls-panel {
   transform: rotateY(180deg);
 }
 
-/* Upload drag zone */
-.drag-active {
-  @apply border-primary bg-primary/5;
-}
-
 /* Generation status indicator */
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(139, 92, 246, 0.4); }
-  50% { box-shadow: 0 0 0 8px rgba(139, 92, 246, 0); }
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(26, 115, 232, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 8px rgba(26, 115, 232, 0);
+  }
 }
 .status-rendering {
   animation: pulse-glow 2s infinite;
-}
-
-/* Gradient text */
-.gradient-text {
-  @apply bg-gradient-to-r from-violet-600 to-indigo-600 bg-clip-text text-transparent;
 }

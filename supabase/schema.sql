@@ -206,22 +206,29 @@ alter table ai_conversations enable row level security;
 alter table revision_notes enable row level security;
 
 -- Profiles RLS
+drop policy if exists "Users can view own profile" on profiles;
 create policy "Users can view own profile" on profiles for select using (auth.uid() = id);
+drop policy if exists "Users can update own profile" on profiles;
 create policy "Users can update own profile" on profiles for update using (auth.uid() = id);
+drop policy if exists "Users can insert own profile" on profiles;
 create policy "Users can insert own profile" on profiles for insert with check (auth.uid() = id);
 
 -- Courses RLS
+drop policy if exists "Users can manage own courses" on courses;
 create policy "Users can manage own courses" on courses for all using (auth.uid() = user_id);
 
 -- Documents RLS
+drop policy if exists "Users can manage own documents" on documents;
 create policy "Users can manage own documents" on documents for all
   using (exists (select 1 from courses where courses.id = documents.course_id and courses.user_id = auth.uid()));
 
 -- Chapters RLS
+drop policy if exists "Users can manage own chapters" on chapters;
 create policy "Users can manage own chapters" on chapters for all
   using (exists (select 1 from courses where courses.id = chapters.course_id and courses.user_id = auth.uid()));
 
 -- Lessons RLS
+drop policy if exists "Users can manage own lessons" on lessons;
 create policy "Users can manage own lessons" on lessons for all
   using (exists (
     select 1 from chapters
@@ -230,6 +237,7 @@ create policy "Users can manage own lessons" on lessons for all
   ));
 
 -- Quizzes RLS
+drop policy if exists "Users can manage own quizzes" on quizzes;
 create policy "Users can manage own quizzes" on quizzes for all
   using (exists (
     select 1 from lessons
@@ -239,10 +247,13 @@ create policy "Users can manage own quizzes" on quizzes for all
   ));
 
 -- Quiz attempts RLS
+drop policy if exists "Users can manage own quiz attempts" on quiz_attempts;
 create policy "Users can manage own quiz attempts" on quiz_attempts for all using (auth.uid() = user_id);
 
 -- Flashcards RLS
-create policy "Users can view own flashcards" on flashcards for select
+drop policy if exists "Users can view own flashcards" on flashcards;
+drop policy if exists "Users can manage own flashcards" on flashcards;
+create policy "Users can manage own flashcards" on flashcards for all
   using (exists (
     select 1 from lessons
     join chapters on chapters.id = lessons.chapter_id
@@ -251,22 +262,63 @@ create policy "Users can view own flashcards" on flashcards for select
   ));
 
 -- Flashcard reviews RLS
+drop policy if exists "Users can manage own flashcard reviews" on flashcard_reviews;
 create policy "Users can manage own flashcard reviews" on flashcard_reviews for all using (auth.uid() = user_id);
 
 -- Lesson progress RLS
+drop policy if exists "Users can manage own progress" on lesson_progress;
 create policy "Users can manage own progress" on lesson_progress for all using (auth.uid() = user_id);
 
 -- AI conversations RLS
+drop policy if exists "Users can manage own conversations" on ai_conversations;
 create policy "Users can manage own conversations" on ai_conversations for all using (auth.uid() = user_id);
 
 -- Revision notes RLS
-create policy "Users can view own revision notes" on revision_notes for select
+drop policy if exists "Users can view own revision notes" on revision_notes;
+drop policy if exists "Users can manage own revision notes" on revision_notes;
+create policy "Users can manage own revision notes" on revision_notes for all
   using (exists (
     select 1 from lessons
     join chapters on chapters.id = lessons.chapter_id
     join courses on courses.id = chapters.course_id
     where lessons.id = revision_notes.lesson_id and courses.user_id = auth.uid()
   ));
+
+-- ============================================================
+-- STORAGE BUCKETS & POLICIES
+-- ============================================================
+insert into storage.buckets (id, name, public)
+values ('documents', 'documents', false)
+on conflict (id) do nothing;
+
+insert into storage.buckets (id, name, public)
+values ('videos', 'videos', false)
+on conflict (id) do nothing;
+
+drop policy if exists "Users can upload own documents" on storage.objects;
+create policy "Users can upload own documents" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Users can read own documents" on storage.objects;
+create policy "Users can read own documents" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Users can update own documents" on storage.objects;
+create policy "Users can update own documents" on storage.objects
+  for update to authenticated
+  using (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Users can delete own documents" on storage.objects;
+create policy "Users can delete own documents" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'documents' and (storage.foldername(name))[1] = auth.uid()::text);
+
+drop policy if exists "Users can read own videos" on storage.objects;
+create policy "Users can read own videos" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'videos' and (storage.foldername(name))[1] = auth.uid()::text);
 
 -- ============================================================
 -- TRIGGERS: Auto-create profile on signup
@@ -280,15 +332,22 @@ begin
     new.raw_user_meta_data->>'full_name',
     new.email,
     new.raw_user_meta_data->>'avatar_url'
-  );
+  )
+  on conflict (id) do nothing;
   return new;
 end;
-$$ language plpgsql security definer;
+$$ language plpgsql security definer set search_path = public;
 
 drop trigger if exists on_auth_user_created on auth.users;
 create trigger on_auth_user_created
   after insert on auth.users
   for each row execute procedure public.handle_new_user();
+
+-- Backfill profiles for any existing auth users
+insert into public.profiles (id, full_name, email, avatar_url)
+select id, raw_user_meta_data->>'full_name', email, raw_user_meta_data->>'avatar_url'
+from auth.users
+on conflict (id) do nothing;
 
 -- ============================================================
 -- TRIGGERS: Updated_at timestamps
@@ -301,11 +360,18 @@ begin
 end;
 $$ language plpgsql;
 
+drop trigger if exists update_profiles_updated_at on profiles;
 create trigger update_profiles_updated_at before update on profiles
   for each row execute procedure update_updated_at_column();
+
+drop trigger if exists update_courses_updated_at on courses;
 create trigger update_courses_updated_at before update on courses
   for each row execute procedure update_updated_at_column();
+
+drop trigger if exists update_lessons_updated_at on lessons;
 create trigger update_lessons_updated_at before update on lessons
   for each row execute procedure update_updated_at_column();
+
+drop trigger if exists update_ai_conversations_updated_at on ai_conversations;
 create trigger update_ai_conversations_updated_at before update on ai_conversations
   for each row execute procedure update_updated_at_column();

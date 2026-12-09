@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createAIProvider } from '@/lib/ai/provider'
 
 export async function POST(req: NextRequest) {
@@ -18,14 +19,15 @@ export async function POST(req: NextRequest) {
     if (!chapters) return NextResponse.json({ error: 'No chapters' }, { status: 400 })
 
     const ai = createAIProvider()
+    const adminSupabase = createAdminClient()
 
     // Update total lessons count
     const totalLessons = chapters.reduce((acc, ch) => acc + (ch.lessons?.length ?? 0), 0)
-    await supabase.from('courses').update({ total_lessons: totalLessons }).eq('id', courseId)
+    await adminSupabase.from('courses').update({ total_lessons: totalLessons }).eq('id', courseId)
 
     // Start generating lessons in background (fire and forget)
     // In production, this would be pushed to a BullMQ queue
-    generateLessonsAsync(courseId, chapters, course.title, ai, supabase).catch(console.error)
+    generateLessonsAsync(courseId, chapters, course.title, ai, adminSupabase).catch(console.error)
 
     return NextResponse.json({ success: true, totalLessons })
   } catch (error) {

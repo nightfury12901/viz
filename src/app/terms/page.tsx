@@ -14,7 +14,7 @@ export default function TermsPage() {
       <div className="mx-auto max-w-3xl px-6 py-16">
         <h1 className="mb-8 text-4xl font-bold text-gray-900">Terms of Service</h1>
         <div className="prose prose-gray max-w-none space-y-6 text-gray-700">
-          <p className="text-gray-500 text-sm">Last updated: {new Date().toLocaleDateString()}</p>
+          <p className="text-gray-500 text-sm">Last updated: December 9, 2026</p>
           <section>
             <h2 className="text-xl font-semibold text-gray-900 mb-3">1. Acceptance of Terms</h2>
             <p>By using Learnify, you agree to these Terms of Service. Learnify is an educational tool designed to help students learn from their study materials.</p>

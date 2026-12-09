@@ -1,11 +1,14 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
+import { ArrowLeft, Sparkles, Loader2 } from 'lucide-react'
 import type { ChapterOutline } from '@/types'
 
-export default function OutlinePage({ params }: { params: { courseId: string } }) {
+export default function OutlinePage() {
+  const { courseId } = useParams<{ courseId: string }>()
   const [outline, setOutline] = useState<ChapterOutline[]>([])
   const [courseTitle, setCourseTitle] = useState('')
   const [loading, setLoading] = useState(true)
@@ -15,7 +18,7 @@ export default function OutlinePage({ params }: { params: { courseId: string } }
 
   useEffect(() => {
     const load = async () => {
-      const { data: course } = await supabase.from('courses').select('*').eq('id', params.courseId).single()
+      const { data: course } = await supabase.from('courses').select('*').eq('id', courseId).single()
       if (!course) return
 
       setCourseTitle(course.title)
@@ -23,51 +26,59 @@ export default function OutlinePage({ params }: { params: { courseId: string } }
       const { data: chapters } = await supabase
         .from('chapters')
         .select('*, lessons(*)')
-        .eq('course_id', params.courseId)
+        .eq('course_id', courseId)
         .order('position')
 
       if (chapters) {
-        setOutline(chapters.map(ch => ({
-          id: ch.id,
-          title: ch.title,
-          description: ch.description,
-          selected: true,
-          lessons: (ch.lessons ?? []).map((l: any) => ({
-            id: l.id,
-            title: l.title,
-            description: l.description,
-            estimated_duration: l.duration || 180,
-            selected: true
+        setOutline(
+          chapters.map(ch => ({
+            id: ch.id,
+            title: ch.title,
+            description: ch.description,
+            selected: true,
+            lessons: (ch.lessons ?? []).map((l: any) => ({
+              id: l.id,
+              title: l.title,
+              description: l.description,
+              estimated_duration: l.duration || 180,
+              selected: true,
+            })),
           }))
-        })))
+        )
       }
       setLoading(false)
     }
     load()
-  }, [params.courseId, supabase])
+  }, [courseId, supabase])
 
   const toggleChapter = (id: string) => {
-    setOutline(prev => prev.map(ch =>
-      ch.id === id ? { ...ch, selected: !ch.selected, lessons: ch.lessons.map(l => ({ ...l, selected: !ch.selected })) } : ch
-    ))
+    setOutline(prev =>
+      prev.map(ch =>
+        ch.id === id
+          ? { ...ch, selected: !ch.selected, lessons: ch.lessons.map(l => ({ ...l, selected: !ch.selected })) }
+          : ch
+      )
+    )
   }
 
   const toggleLesson = (chapterId: string, lessonId: string) => {
-    setOutline(prev => prev.map(ch =>
-      ch.id === chapterId ? {
-        ...ch,
-        lessons: ch.lessons.map(l => l.id === lessonId ? { ...l, selected: !l.selected } : l)
-      } : ch
-    ))
+    setOutline(prev =>
+      prev.map(ch =>
+        ch.id === chapterId
+          ? {
+              ...ch,
+              lessons: ch.lessons.map(l => (l.id === lessonId ? { ...l, selected: !l.selected } : l)),
+            }
+          : ch
+      )
+    )
   }
 
   const handleApprove = async () => {
     setApproving(true)
 
-    // Update course status to generating
-    await supabase.from('courses').update({ status: 'generating' }).eq('id', params.courseId)
+    await supabase.from('courses').update({ status: 'generating' }).eq('id', courseId)
 
-    // Delete unselected lessons
     for (const ch of outline) {
       for (const l of ch.lessons) {
         if (!l.selected) {
@@ -79,81 +90,97 @@ export default function OutlinePage({ params }: { params: { courseId: string } }
       }
     }
 
-    // Trigger generation
     await fetch('/api/courses/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ courseId: params.courseId })
+      body: JSON.stringify({ courseId }),
     })
 
-    router.push(`/courses/${params.courseId}`)
+    router.push(`/courses/${courseId}`)
   }
 
   const selectedLessons = outline.reduce((acc, ch) => acc + ch.lessons.filter(l => l.selected).length, 0)
-  const estimatedTime = Math.ceil(selectedLessons * 3) // 3 min avg
+  const estimatedTime = Math.ceil(selectedLessons * 3)
 
   if (loading) {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-violet-600 border-t-transparent" />
+        <Loader2 className="h-7 w-7 animate-spin text-[#1a73e8]" />
       </div>
     )
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-gray-900">Review Course Outline</h1>
-        <p className="mt-1 text-gray-500">AI has identified {outline.length} chapters in <strong>{courseTitle}</strong>. Review and customize before generating.</p>
-      </div>
-
-      <div className="rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
-        <strong>✏️ Customize your course:</strong> Deselect topics you don't need. Rename chapters or lessons by clicking on them. Reorder by dragging.
+    <div className="mx-auto max-w-3xl space-y-6 pb-20">
+      <div className="flex items-center gap-3">
+        <Link
+          href={`/courses/${courseId}`}
+          className="flex h-9 w-9 items-center justify-center rounded-full border border-[#e1e5ea] bg-white text-[#444746] hover:bg-[#f0f4f9]">
+          <ArrowLeft className="h-4 w-4" />
+        </Link>
+        <div>
+          <h1 className="text-2xl font-normal text-[#1f1f1f]">Review notebook outline</h1>
+          <p className="text-sm text-[#5f6368]">
+            {outline.length} chapters detected in <strong className="font-medium text-[#1f1f1f]">{courseTitle}</strong>. Uncheck or rename any topic.
+          </p>
+        </div>
       </div>
 
       <div className="space-y-4">
         {outline.map((chapter, ci) => (
-          <div key={chapter.id} className={`rounded-2xl border bg-white shadow-sm overflow-hidden transition-opacity ${chapter.selected ? 'border-gray-100 opacity-100' : 'border-dashed border-gray-200 opacity-50'}`}>
-            <div className="flex items-center gap-3 p-4 border-b border-gray-100">
+          <div
+            key={chapter.id}
+            className={`rounded-2xl border bg-white overflow-hidden transition-opacity ${
+              chapter.selected ? 'border-[#e1e5ea] opacity-100' : 'border-dashed border-[#c7d0db] opacity-55'
+            }`}>
+            <div className="flex items-center gap-3 border-b border-[#f0f4f9] bg-[#f8fafd] px-4 py-3.5">
               <input
                 type="checkbox"
                 checked={chapter.selected}
                 onChange={() => toggleChapter(chapter.id)}
-                className="h-4 w-4 rounded text-violet-600 accent-violet-600"
+                className="h-4 w-4 rounded accent-[#1a73e8]"
               />
-              <div className="flex h-7 w-7 items-center justify-center rounded-full bg-violet-100 text-xs font-bold text-violet-700">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#e8f0fe] text-xs font-semibold text-[#1a73e8]">
                 {ci + 1}
-              </div>
+              </span>
               <input
                 type="text"
                 value={chapter.title}
-                onChange={e => setOutline(prev => prev.map(ch => ch.id === chapter.id ? { ...ch, title: e.target.value } : ch))}
-                className="flex-1 bg-transparent text-sm font-semibold text-gray-900 outline-none focus:ring-0 border-b border-transparent focus:border-violet-300"
+                onChange={e =>
+                  setOutline(prev => prev.map(ch => (ch.id === chapter.id ? { ...ch, title: e.target.value } : ch)))
+                }
+                className="flex-1 bg-transparent text-sm font-medium text-[#1f1f1f] outline-none border-b border-transparent focus:border-[#1a73e8]"
               />
-              <span className="text-xs text-gray-400">{chapter.lessons.filter(l => l.selected).length} lessons</span>
+              <span className="text-xs text-[#5f6368]">{chapter.lessons.filter(l => l.selected).length} lessons</span>
             </div>
 
-            <div className="divide-y divide-gray-50">
+            <div className="divide-y divide-[#f0f4f9]">
               {chapter.lessons.map((lesson, li) => (
                 <div key={lesson.id} className={`flex items-center gap-3 px-4 py-3 ${!lesson.selected ? 'opacity-40' : ''}`}>
-                  <div className="pl-6">
+                  <div className="pl-5">
                     <input
                       type="checkbox"
                       checked={lesson.selected}
                       onChange={() => toggleLesson(chapter.id, lesson.id)}
-                      className="h-4 w-4 rounded text-violet-600 accent-violet-600"
+                      className="h-4 w-4 rounded accent-[#1a73e8]"
                     />
                   </div>
-                  <span className="text-xs text-gray-400 w-5">{li + 1}.</span>
+                  <span className="w-5 text-xs text-[#80868b]">{li + 1}.</span>
                   <input
                     type="text"
                     value={lesson.title}
-                    onChange={e => setOutline(prev => prev.map(ch =>
-                      ch.id === chapter.id ? { ...ch, lessons: ch.lessons.map(l => l.id === lesson.id ? { ...l, title: e.target.value } : l) } : ch
-                    ))}
-                    className="flex-1 bg-transparent text-sm text-gray-700 outline-none border-b border-transparent focus:border-violet-300"
+                    onChange={e =>
+                      setOutline(prev =>
+                        prev.map(ch =>
+                          ch.id === chapter.id
+                            ? { ...ch, lessons: ch.lessons.map(l => (l.id === lesson.id ? { ...l, title: e.target.value } : l)) }
+                            : ch
+                        )
+                      )
+                    }
+                    className="flex-1 bg-transparent text-sm text-[#444746] outline-none border-b border-transparent focus:border-[#1a73e8]"
                   />
-                  <span className="text-xs text-gray-400 shrink-0">~{Math.round((lesson.estimated_duration ?? 180) / 60)}min</span>
+                  <span className="shrink-0 text-xs text-[#80868b]">~{Math.round((lesson.estimated_duration ?? 180) / 60)} min</span>
                 </div>
               ))}
             </div>
@@ -161,23 +188,26 @@ export default function OutlinePage({ params }: { params: { courseId: string } }
         ))}
       </div>
 
-      {/* Footer summary */}
-      <div className="sticky bottom-0 rounded-2xl border border-gray-100 bg-white p-5 shadow-lg">
-        <div className="flex items-center justify-between">
-          <div className="text-sm text-gray-600">
-            <strong className="text-gray-900">{selectedLessons} lessons</strong> selected · ~{estimatedTime} minutes of content
+      {/* Bottom sticky bar */}
+      <div className="sticky bottom-4 rounded-2xl border border-[#e1e5ea] bg-white/95 backdrop-blur-sm p-4 shadow-md">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="text-sm text-[#5f6368]">
+            <strong className="font-medium text-[#1f1f1f]">{selectedLessons} lessons</strong> selected · ~{estimatedTime} min total
           </div>
           <button
             onClick={handleApprove}
             disabled={approving || selectedLessons === 0}
-            className="flex items-center gap-2 rounded-xl bg-violet-600 px-6 py-3 text-sm font-semibold text-white hover:bg-violet-700 transition-colors disabled:opacity-60">
+            className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors disabled:opacity-50">
             {approving ? (
               <>
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                Generating…
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Starting generation…
               </>
             ) : (
-              <>✨ Generate {selectedLessons} Lessons</>
+              <>
+                <Sparkles className="h-4 w-4" />
+                Generate {selectedLessons} lessons
+              </>
             )}
           </button>
         </div>
