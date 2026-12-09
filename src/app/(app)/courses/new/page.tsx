@@ -11,6 +11,7 @@ import type { UploadFile } from '@/types'
 export default function NewCoursePage() {
   const [courseTitle, setCourseTitle] = useState('')
   const [courseDescription, setCourseDescription] = useState('')
+  const [educationLevel, setEducationLevel] = useState('')
   const [files, setFiles] = useState<UploadFile[]>([])
   const [isDragging, setIsDragging] = useState(false)
   const [creating, setCreating] = useState(false)
@@ -70,6 +71,7 @@ export default function NewCoursePage() {
         user_id: user.id,
         title: courseTitle.trim(),
         description: courseDescription.trim() || null,
+        education_level: educationLevel || null,
         status: 'created',
       }).select().single()
 
@@ -153,6 +155,19 @@ export default function NewCoursePage() {
             rows={2}
             className="w-full rounded-xl border border-[#e1e5ea] bg-[#f8fafd] px-4 py-3 text-sm text-[#1f1f1f] outline-none focus:border-[#1a73e8] focus:bg-white transition-all resize-none"
           />
+        </div>
+        <div>
+          <label htmlFor="education-level" className="mb-1.5 block text-xs font-medium text-[#444746]">Learner level <span className="text-[#80868b]">(optional; inferred from sources when blank)</span></label>
+          <select id="education-level" value={educationLevel} onChange={e => setEducationLevel(e.target.value)} className="w-full rounded-xl border border-[#e1e5ea] bg-[#f8fafd] px-4 py-3 text-sm text-[#1f1f1f] outline-none focus:border-[#1a73e8] focus:bg-white">
+            <option value="">Infer from uploaded material</option>
+            <option>Primary school</option>
+            <option>Middle school</option>
+            <option>Secondary or higher secondary</option>
+            <option>Undergraduate</option>
+            <option>Postgraduate or professional</option>
+            <option>Professional or vocational</option>
+            <option>Independent lifelong learning</option>
+          </select>
         </div>
       </div>
 

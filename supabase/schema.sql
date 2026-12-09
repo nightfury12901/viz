@@ -26,6 +26,7 @@ create table if not exists courses (
   user_id uuid references profiles(id) on delete cascade not null,
   title text not null,
   description text,
+  education_level text,
   status text default 'created' check (status in ('created','processing','outline_ready','generating','ready','failed')),
   total_lessons integer default 0,
   completed_lessons integer default 0,
@@ -33,6 +34,8 @@ create table if not exists courses (
   created_at timestamptz default now() not null,
   updated_at timestamptz default now() not null
 );
+
+alter table courses add column if not exists education_level text;
 
 -- ============================================================
 -- DOCUMENTS

@@ -15,7 +15,7 @@ export async function POST(
 
     const { data: lesson } = await supabase
       .from('lessons')
-      .select('*, chapters!inner(id, title, course_id, courses!inner(id, title, user_id))')
+      .select('*, chapters!inner(id, title, course_id, courses!inner(id, title, user_id, education_level))')
       .eq('id', lessonId)
       .single()
 
@@ -25,7 +25,7 @@ export async function POST(
       id: string
       title: string
       course_id: string
-      courses: { id: string; title: string; user_id: string }
+      courses: { id: string; title: string; user_id: string; education_level?: string | null }
     }
 
     if (chapter.courses.user_id !== user.id) {
@@ -56,6 +56,7 @@ export async function POST(
       userId: user.id,
       courseId: chapter.course_id,
       courseTitle: chapter.courses.title,
+      educationLevel: chapter.courses.education_level,
       chapterTitle: chapter.title,
       lesson: { id: lesson.id, title: lesson.title, description: lesson.description },
       sourceContext,

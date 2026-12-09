@@ -40,6 +40,7 @@ export async function POST(req: NextRequest) {
       userId: user.id,
       courseId,
       courseTitle: course.title,
+      educationLevel: course.education_level,
       chapters,
       documents: documents ?? [],
     }).catch(console.error)

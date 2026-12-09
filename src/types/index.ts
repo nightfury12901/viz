@@ -21,6 +21,7 @@ export interface Course {
   user_id: string
   title: string
   description: string | null
+  education_level?: string | null
   status: CourseStatus
   total_lessons: number
   completed_lessons: number
@@ -93,6 +94,27 @@ export interface LessonScript {
   key_concepts: string[]
   real_world_examples: string[]
   definitions: Definition[]
+  pedagogy_plan?: PedagogyPlan
+}
+
+export interface PedagogyPlan {
+  objective: string
+  learner_level: string
+  subject: string
+  discipline: string
+  complexity: 'introductory' | 'intermediate' | 'advanced'
+  concept_type: string
+  explanation_modality: string
+  preferred_animation: string
+  core_misconception: string
+  hook: string
+  visual_metaphor: string
+  strategy: string
+  explanation_strategy: string
+  sequence: string[]
+  checkpoints: string[]
+  technical_details: string[]
+  final_takeaway: string
 }
 
 export interface SceneScript {
@@ -103,6 +125,14 @@ export interface SceneScript {
   animation_component?: string
   animation_props?: Record<string, unknown>
   duration_seconds: number
+  visual_description?: string
+  initial_state?: Record<string, unknown>
+  intermediate_states?: Record<string, unknown>[]
+  final_state?: Record<string, unknown>
+  animation_timing?: string
+  camera_instructions?: string
+  sound_effect?: string
+  checkpoint?: { prompt: string; reveal: string }
 }
 
 export interface AnimationData {
@@ -123,6 +153,7 @@ export type AnimationType =
   | 'DataStructure'
   | 'ProcessDiagram'
   | 'Generic'
+  | 'AndGate'
 
 export interface AnimationScene {
   id: string

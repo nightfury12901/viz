@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import {
   FileText, Plus, Send, Sparkles, Play, Brain, HelpCircle, BookOpen,
-  CheckCircle2, Loader2, Clock, AlertCircle, ChevronRight, Layers, ArrowLeft, Mic, Square, RotateCcw
+  CheckCircle2, Loader2, Clock, AlertCircle, ChevronRight, Layers, ArrowLeft, Mic, Square, RotateCcw, Share2, Settings
 } from 'lucide-react'
 import type { Course, Document, Chapter, Lesson } from '@/types'
 
@@ -35,6 +35,7 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
   const [recording, setRecording] = useState(false)
   const [transcribing, setTranscribing] = useState(false)
   const [retryingId, setRetryingId] = useState<string | null>(null)
+  const [shareLabel, setShareLabel] = useState('Share')
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
   const chatEndRef = useRef<HTMLDivElement>(null)
@@ -176,39 +177,34 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
   ]
 
   return (
-    <div className="space-y-4">
-      {/* Minimal NotebookLM Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="notebook-workspace" data-notebook-theme="dark">
+      {/* Notebook toolbar */}
+      <div className="flex h-14 items-center justify-between gap-3 border-b border-[#303134] px-5 lg:px-7">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href="/dashboard"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#e1e5ea] bg-white text-[#444746] hover:bg-[#f0f4f9] transition-colors"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#202124] text-[#8ab4f8] hover:bg-[#303134] transition-colors"
             title="Back to notebooks">
-            <ArrowLeft className="h-4 w-4" />
+            <BookOpen className="h-4.5 w-4.5" />
           </Link>
           <div className="min-w-0">
             <div className="flex items-center gap-2.5">
-              <h1 className="truncate text-xl font-medium text-[#1f1f1f]">{course.title}</h1>
+              <h1 className="truncate text-lg font-medium text-[#e8eaed]">{course.title}</h1>
               <CourseStatusPill status={course.status} />
             </div>
-            {course.description && (
-              <p className="truncate text-xs text-[#5f6368]">{course.description}</p>
-            )}
           </div>
         </div>
 
-        {course.status === 'outline_ready' && (
-          <Link
-            href={`/courses/${course.id}/outline`}
-            className="inline-flex items-center gap-2 rounded-full bg-[#1a73e8] px-4 py-2 text-sm font-medium text-white hover:bg-[#1557b0] transition-colors">
-            <Sparkles className="h-4 w-4" />
-            Review &amp; Approve Outline
-          </Link>
-        )}
+        <div className="flex shrink-0 items-center gap-2">
+          {course.status === 'outline_ready' && <Link href={`/courses/${course.id}/outline`} className="hidden sm:inline-flex items-center gap-2 rounded-full bg-[#8ab4f8] px-4 py-2 text-sm font-medium text-[#101114] hover:bg-[#aecbfa] transition-colors"><Sparkles className="h-4 w-4" />Review outline</Link>}
+          <Link href="/courses/new" className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm font-medium text-[#e8eaed] hover:bg-[#202124]"><Plus className="h-4 w-4" /><span className="hidden sm:inline">Create notebook</span></Link>
+          <button onClick={async () => { try { if (navigator.share) await navigator.share({ title: course.title, url: window.location.href }); else { await navigator.clipboard.writeText(window.location.href); setShareLabel('Copied'); setTimeout(() => setShareLabel('Share'), 1800) } } catch { /* Share sheet dismissed */ } }} className="inline-flex items-center gap-1.5 rounded-full px-3 py-2 text-sm text-[#e8eaed] hover:bg-[#202124]" aria-label="Share notebook"><Share2 className="h-4 w-4" /><span className="hidden sm:inline">{shareLabel}</span></button>
+          <Link href="/settings" aria-label="Settings" className="flex h-9 w-9 items-center justify-center rounded-full text-[#bdc1c6] hover:bg-[#202124]"><Settings className="h-4 w-4" /></Link>
+        </div>
       </div>
 
       {/* Mobile Panel Switcher */}
-      <div className="flex rounded-full border border-[#e1e5ea] bg-white p-1 lg:hidden">
+      <div className="mx-3 mt-3 flex rounded-full border border-[#3c4043] bg-[#202124] p-1 lg:hidden">
         {(['sources', 'chat', 'studio'] as const).map(tab => (
           <button
             key={tab}
@@ -222,10 +218,10 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
       </div>
 
       {/* 3-Panel NotebookLM Workspace */}
-      <div className="grid gap-4 lg:grid-cols-12 lg:h-[calc(100vh-10.5rem)]">
+      <div className="grid gap-3 p-3 lg:h-[calc(100%-3.5rem)] lg:grid-cols-12 lg:p-3">
         {/* LEFT PANEL: SOURCES */}
         <section
-          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-3 ${
+          className={`flex flex-col rounded-[28px] border border-[#303134] bg-[#1f1f1f] overflow-hidden lg:col-span-3 ${
             mobilePanel === 'sources' ? 'flex min-h-[60vh]' : 'hidden lg:flex'
           }`}>
           <div className="flex items-center justify-between border-b border-[#f0f4f9] px-4 py-3.5">
@@ -277,7 +273,7 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
 
         {/* CENTER PANEL: NOTEBOOK GUIDE & CHAT */}
         <section
-          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-5 ${
+          className={`flex flex-col rounded-[28px] border border-[#303134] bg-[#111111] overflow-hidden lg:col-span-6 ${
             mobilePanel === 'chat' ? 'flex min-h-[65vh]' : 'hidden lg:flex'
           }`}>
           <div className="flex items-center justify-between border-b border-[#f0f4f9] px-5 py-3.5">
@@ -418,7 +414,7 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
 
         {/* RIGHT PANEL: STUDIO */}
         <section
-          className={`flex flex-col rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden lg:col-span-4 ${
+          className={`flex flex-col rounded-[28px] border border-[#303134] bg-[#1f1f1f] overflow-hidden lg:col-span-3 ${
             mobilePanel === 'studio' ? 'flex min-h-[65vh]' : 'hidden lg:flex'
           }`}>
           <div className="flex items-center justify-between border-b border-[#f0f4f9] px-5 py-3.5">

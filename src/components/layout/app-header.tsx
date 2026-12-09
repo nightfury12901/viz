@@ -26,6 +26,9 @@ export function AppHeader({ user }: { user: { full_name?: string | null; email: 
   ]
 
   const initial = (user?.full_name ?? user?.email ?? 'U')[0].toUpperCase()
+  const isNotebookWorkspace = /^\/courses\/[^/]+$/.test(pathname)
+
+  if (isNotebookWorkspace) return null
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#e1e5ea] bg-white/95 backdrop-blur-sm">

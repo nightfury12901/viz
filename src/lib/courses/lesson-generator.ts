@@ -3,6 +3,8 @@ import path from 'node:path'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createAIProvider } from '@/lib/ai/provider'
 import { renderLessonVideo } from '@/lib/video/provider'
+import { createPedagogyPlan, evaluateLessonQuality, validateLessonScript } from '@/lib/video/pedagogy'
+import type { LessonRequest } from '@/lib/ai/provider'
 
 export async function generateSingleLesson({
   userId,
@@ -12,6 +14,7 @@ export async function generateSingleLesson({
   lesson,
   sourceContext,
   sourceReferences,
+  educationLevel,
 }: {
   userId: string
   courseId: string
@@ -20,6 +23,7 @@ export async function generateSingleLesson({
   lesson: { id: string; title: string; description?: string | null }
   sourceContext: string
   sourceReferences: { document_id: string; filename: string; page?: number }[]
+  educationLevel?: string | null
 }) {
   const admin = createAdminClient()
   const ai = createAIProvider()
@@ -27,15 +31,31 @@ export async function generateSingleLesson({
   try {
     await admin.from('lessons').update({ generation_status: 'processing' }).eq('id', lesson.id)
 
-    const lessonRequest = {
+    const lessonRequest: LessonRequest = {
       title: lesson.title,
       description: lesson.description ?? '',
       content: `Course: ${courseTitle}\nChapter: ${chapterTitle}\nTopic: ${lesson.title}\n\n${sourceContext}`,
       courseTitle,
+      educationLevel: educationLevel ?? undefined,
       sourceReferences: sourceReferences.map(r => ({ filename: r.filename, pages: r.page ? `${r.page}` : '1+' })),
     }
 
-    const script = await ai.generateLessonScript(lessonRequest)
+    lessonRequest.pedagogyPlan = createPedagogyPlan(lessonRequest)
+    let script = await ai.generateLessonScript(lessonRequest)
+    try {
+      validateLessonScript(script)
+      let quality = evaluateLessonQuality(script)
+      if (quality.issues.length) {
+        console.warn(`[Pedagogy] Regenerating ${lesson.title}: ${quality.issues.join(' ')}`)
+        script = await ai.generateLessonScript({ ...lessonRequest, qualityFeedback: quality.issues })
+        validateLessonScript(script)
+        quality = evaluateLessonQuality(script)
+      }
+      if (quality.issues.length) throw new Error(`Lesson quality gate failed (${quality.score}/100): ${quality.issues.join(' ')}`)
+      console.info(`[Pedagogy] ${lesson.title}: quality ${quality.score}/100, ${quality.meaningful_events} meaningful visual events`)
+    } catch (error) {
+      throw new Error(`Pedagogical quality gate: ${error instanceof Error ? error.message : 'invalid lesson plan'}`)
+    }
     await admin
       .from('lessons')
       .update({
@@ -130,12 +150,14 @@ export async function generateCourseLessonsInBackground({
   courseTitle,
   chapters,
   documents,
+  educationLevel,
 }: {
   userId: string
   courseId: string
   courseTitle: string
   chapters: any[]
   documents: any[]
+  educationLevel?: string | null
 }) {
   const admin = createAdminClient()
 
@@ -166,6 +188,7 @@ export async function generateCourseLessonsInBackground({
         lesson,
         sourceContext,
         sourceReferences,
+        educationLevel,
       })
 
       const { count } = await admin
