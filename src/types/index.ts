@@ -154,6 +154,8 @@ export type AnimationType =
   | 'ProcessDiagram'
   | 'Generic'
   | 'AndGate'
+  | 'OrGate'
+  | 'TruthTable'
 
 export interface AnimationScene {
   id: string

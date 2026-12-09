@@ -54,6 +54,7 @@ export async function generateSceneTTS(
 
   const { stdout } = await execFileAsync('python', [scriptPath, inputJsonPath, outputDir, voice], {
     maxBuffer: 10 * 1024 * 1024,
+    env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
   })
 
   const parsed = JSON.parse(stdout) as {

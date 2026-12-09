@@ -5,6 +5,8 @@ export type TeachingStrategy = 'mathematical-visualization' | 'network-protocol'
 
 export const ANIMATION_REGISTRY = {
   AndGate: { required: ['scenarios'], description: 'Two independent inputs flow through a logical AND gate to a changing output.' },
+  OrGate: { required: ['scenarios'], description: 'Two independent inputs flow through a logical OR gate to a changing output.' },
+  TruthTable: { required: ['rows', 'operator'], description: 'A complete, labeled truth table reveals every input combination and the computed result.' },
   Mechanism: { required: ['stages'], description: 'A machine part moves through a physically ordered cycle.' },
   Circulation: { required: ['stages'], description: 'Blood moves through the heart, lungs, and body in sequence.' },
   Photosynthesis: { required: ['stages'], description: 'Light, water, and carbon dioxide enter a leaf and become glucose and oxygen.' },
@@ -38,7 +40,7 @@ export function createPedagogyPlan(lesson: Pick<LessonRequest, 'title' | 'descri
                   : matches(/calculus|equation|function|matrix|probability|geometry|derivative|integral/) ? 'Mathematics'
                     : matches(/tcp|handshake|network|packet|routing|osi/) ? 'Computer Networks'
                       : matches(/binary search|dijkstra|sorting|algorithm|tree|graph traversal/) ? 'Computer Science' : 'Interdisciplinary or emerging subject'
-  const strategy: TeachingStrategy = /conjunction|boolean|logic gate|truth table|logical operator/.test(text) ? 'logical-demonstration'
+  const strategy: TeachingStrategy = /conjunction|disjunction|boolean|logic gate|truth table|logical operator/.test(text) ? 'logical-demonstration'
     : discipline === 'Law' ? 'legal-case-analysis'
       : discipline === 'Economics' ? 'economic-simulation'
         : discipline === 'Chemistry' ? 'chemical-interaction'
@@ -55,7 +57,7 @@ export function createPedagogyPlan(lesson: Pick<LessonRequest, 'title' | 'descri
   const complexity = /graduate|postgraduate|doctoral|advanced|rigorous|derive|proof/.test(text) ? 'advanced' : /introductory|fundamental|basic|beginner/.test(text) ? 'introductory' : 'intermediate'
   const conceptType = strategy === 'historical-story' ? 'historical cause and consequence' : strategy === 'legal-case-analysis' ? 'rule application and legal reasoning' : strategy === 'economic-simulation' ? 'dynamic system and equilibrium' : strategy === 'chemical-interaction' ? 'particle interaction and transformation' : strategy === 'mechanical-cycle' ? 'mechanism and ordered physical cycle' : strategy === 'biological-process' ? 'biological flow and system' : strategy === 'geographical-process' ? 'spatial process and landform change' : strategy === 'mathematical-visualization' ? 'quantitative relationship' : strategy === 'electromagnetic-field' ? 'physical field and interaction' : strategy === 'logical-demonstration' ? 'formal rule and truth conditions' : 'process and cause-effect'
   const modality = strategy === 'historical-story' ? 'contextual timeline with causal narrative' : strategy === 'legal-case-analysis' ? 'case-study storytelling with rule application' : strategy === 'economic-simulation' ? 'interactive market simulation and graph' : strategy === 'chemical-interaction' ? 'particle-level molecular animation' : strategy === 'mechanical-cycle' ? 'moving mechanism and cutaway sequence' : strategy === 'biological-process' ? 'anatomical flow visualization' : strategy === 'geographical-process' ? 'spatial map and moving boundary simulation' : strategy === 'mathematical-visualization' ? 'graph and changing quantitative values' : strategy === 'electromagnetic-field' ? 'field-line simulation and moving test particle' : strategy === 'network-protocol' ? 'messages moving between endpoints' : strategy === 'algorithm-simulation' ? 'concrete values advancing through algorithm states' : 'concrete scenario with visible cause and effect'
-  const preferredAnimation = /binary search/.test(text) ? 'BinarySearch' : /dijkstra/.test(text) ? 'Dijkstra' : /photosynthesis/.test(text) ? 'Photosynthesis' : strategy === 'logical-demonstration' ? 'AndGate' : strategy === 'historical-story' ? 'HistoricalStory' : strategy === 'legal-case-analysis' ? 'CaseStudy' : strategy === 'economic-simulation' ? 'SupplyDemand' : strategy === 'chemical-interaction' ? 'MolecularBond' : strategy === 'mechanical-cycle' ? 'Mechanism' : strategy === 'biological-process' ? 'Circulation' : strategy === 'geographical-process' ? 'PlateTectonics' : strategy === 'mathematical-visualization' ? 'GraphPlot' : strategy === 'electromagnetic-field' ? 'FieldLines' : strategy === 'network-protocol' ? 'NetworkHandshake' : strategy === 'algorithm-simulation' ? 'Sorting' : 'Generic'
+  const preferredAnimation = /binary search/.test(text) ? 'BinarySearch' : /dijkstra/.test(text) ? 'Dijkstra' : /photosynthesis/.test(text) ? 'Photosynthesis' : /disjunction|or gate|logical or|inclusive or|\bp\s*∨\s*q/.test(text) ? 'OrGate' : strategy === 'logical-demonstration' ? 'AndGate' : strategy === 'historical-story' ? 'HistoricalStory' : strategy === 'legal-case-analysis' ? 'CaseStudy' : strategy === 'economic-simulation' ? 'SupplyDemand' : strategy === 'chemical-interaction' ? 'MolecularBond' : strategy === 'mechanical-cycle' ? 'Mechanism' : strategy === 'biological-process' ? 'Circulation' : strategy === 'geographical-process' ? 'PlateTectonics' : strategy === 'mathematical-visualization' ? 'GraphPlot' : strategy === 'electromagnetic-field' ? 'FieldLines' : strategy === 'network-protocol' ? 'NetworkHandshake' : strategy === 'algorithm-simulation' ? 'Sorting' : 'Generic'
   return {
     objective: lesson.description || `Explain how ${lesson.title} works and when it is useful.`,
     learner_level: level,
@@ -102,12 +104,14 @@ export function validateLessonScript(script: LessonScript): LessonScript {
     if (scene.animation_component && !(scene.animation_component in ANIMATION_REGISTRY)) throw new Error(`Unsupported animation component: ${scene.animation_component}`)
     const component = scene.animation_component as keyof typeof ANIMATION_REGISTRY | undefined
     if (component) for (const key of ANIMATION_REGISTRY[component].required) if (!(key in (scene.animation_props ?? {}))) throw new Error(`Scene ${scene.id} is missing ${key} for ${component}.`)
-    if (component === 'AndGate') {
+    if (component === 'AndGate' || component === 'OrGate') {
       const scenarios = scene.animation_props?.scenarios as { p?: unknown; q?: unknown; output?: unknown }[]
-      if (!Array.isArray(scenarios) || scenarios.length !== 4 || scenarios.some(row => typeof row.p !== 'boolean' || typeof row.q !== 'boolean' || row.output !== (row.p && row.q))) {
-        throw new Error(`Scene ${scene.id} has an inaccurate AND gate truth table.`)
+      const expected = component === 'AndGate' ? (p: boolean, q: boolean) => p && q : (p: boolean, q: boolean) => p || q
+      if (!Array.isArray(scenarios) || scenarios.length !== 4 || scenarios.some(row => typeof row.p !== 'boolean' || typeof row.q !== 'boolean' || row.output !== expected(row.p, row.q)) || new Set(scenarios.map(row => `${row.p},${row.q}`)).size !== 4) {
+        throw new Error(`Scene ${scene.id} has an incomplete or inaccurate ${component} truth table.`)
       }
     }
+    if (component === 'TruthTable') validateTruthTable(scene.id, scene.animation_props)
     if (scene.animation_component) scene.animation_timing ??= 'Animate the stated inputs or states in the order described by the narration.'
   }
   if (!script.pedagogy_plan) throw new Error('Lesson is missing its pedagogical plan.')
@@ -115,12 +119,26 @@ export function validateLessonScript(script: LessonScript): LessonScript {
   if (timedVisualScenes < 2) throw new Error('Lesson needs at least two visual teaching scenes.')
   if (/conjunction/i.test(script.title)) {
     const narration = script.scenes.map(scene => scene.narration).join(' ').toLowerCase()
-    const phases = script.scenes.map(scene => scene.animation_props?.phase)
     if (!script.scenes.some(scene => scene.type === 'intro') || !script.scenes.some(scene => scene.type === 'example') || !script.scenes.some(scene => scene.type === 'summary')) throw new Error('Conjunction benchmark must include a hook, practical example, and conceptual recap.')
-    if (!narration.includes('p ∧ q') || !phases.includes('truth-table') || !script.scenes.some(scene => scene.checkpoint)) throw new Error('Conjunction benchmark must teach P ∧ Q, the full truth table, and a prediction checkpoint.')
+    if (!narration.includes('p ∧ q') || !script.scenes.some(scene => scene.animation_component === 'TruthTable') || !script.scenes.some(scene => scene.checkpoint)) throw new Error('Conjunction benchmark must teach P ∧ Q, render a complete truth table, and include a prediction checkpoint.')
     if (!script.scenes.some(scene => scene.animation_component === 'AndGate' && scene.animation_props?.phase === 'demonstration')) throw new Error('Conjunction benchmark must animate changing inputs through an AND gate.')
   }
+  if (/disjunction/i.test(script.title)) {
+    const narration = script.scenes.map(scene => scene.narration).join(' ').toLowerCase()
+    if (!narration.includes('p ∨ q') || !script.scenes.some(scene => scene.animation_component === 'TruthTable') || !script.scenes.some(scene => scene.animation_component === 'OrGate')) {
+      throw new Error('Disjunction lessons must animate an OR gate and render a complete P ∨ Q truth table.')
+    }
+  }
   return script
+}
+
+function validateTruthTable(sceneId: string, props?: Record<string, unknown>) {
+  const operation = String(props?.operator ?? '').toLowerCase()
+  const rows = props?.rows as { p?: unknown; q?: unknown; output?: unknown }[]
+  const expected = operation === 'and' ? (p: boolean, q: boolean) => p && q : operation === 'or' ? (p: boolean, q: boolean) => p || q : null
+  if (!expected || !Array.isArray(rows) || rows.length !== 4 || rows.some(row => typeof row.p !== 'boolean' || typeof row.q !== 'boolean' || row.output !== expected(row.p, row.q)) || new Set(rows.map(row => `${row.p},${row.q}`)).size !== 4) {
+    throw new Error(`Scene ${sceneId} must contain all four correctly evaluated rows for an AND or OR truth table.`)
+  }
 }
 
 export function evaluateLessonQuality(script: LessonScript) {

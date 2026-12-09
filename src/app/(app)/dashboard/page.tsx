@@ -5,8 +5,6 @@ import { formatRelativeTime } from '@/lib/utils'
 import { Plus, BookOpen, ArrowRight, Sparkles, CheckCircle2, Clock } from 'lucide-react'
 import type { Course } from '@/types'
 
-export const instant = false
-
 const NOTEBOOK_THEMES = [
   { bg: 'bg-[#e8f0fe]', icon: '📘' },
   { bg: 'bg-[#fef7e0]', icon: '📒' },

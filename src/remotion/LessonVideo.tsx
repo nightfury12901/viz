@@ -22,6 +22,11 @@ export interface RemotionSceneInput {
   visual_description?: string
   animation_timing?: string
   checkpoint?: { prompt: string; reveal: string }
+  camera_instructions?: string
+  sound_effect?: string
+  initial_state?: Record<string, unknown>
+  intermediate_states?: Record<string, unknown>[]
+  final_state?: Record<string, unknown>
 }
 
 export interface LessonVideoProps {
@@ -90,6 +95,7 @@ const SceneRenderer: React.FC<{
   const slideUp = interpolate(frame, [0, 18], [24, 0], { extrapolateRight: 'clamp' })
 
   const currentSec = frame / fps
+  const truthTableScene = scene.animation_component === 'TruthTable' || /truth\s*table/i.test(`${scene.on_screen_text} ${scene.narration}`)
   const activeSubtitle =
     scene.subtitles?.find(s => currentSec >= s.start && currentSec <= s.end)?.text ||
     scene.narration
@@ -149,9 +155,9 @@ const SceneRenderer: React.FC<{
           flex: 1,
           marginTop: 28,
           marginBottom: 24,
-          backgroundColor: scene.animation_component === 'AndGate' ? '#0b1020' : '#ffffff',
+          backgroundColor: scene.animation_component === 'AndGate' || scene.animation_component === 'OrGate' || truthTableScene ? '#0b1020' : '#ffffff',
           borderRadius: 28,
-          border: scene.animation_component === 'AndGate' ? '2px solid #263354' : '2px solid #e1e5ea',
+          border: scene.animation_component === 'AndGate' || scene.animation_component === 'OrGate' || truthTableScene ? '2px solid #263354' : '2px solid #e1e5ea',
           padding: 40,
           display: 'flex',
           flexDirection: 'column',
@@ -194,8 +200,10 @@ const VisualStage: React.FC<{
 }> = ({ scene, frame, fps, durationInFrames }) => {
   const comp = scene.animation_component || ''
   const props = scene.animation_props || {}
+  const titleAndNarration = `${scene.on_screen_text} ${scene.narration} ${String(props.title ?? '')}`
 
-  if (comp === 'AndGate' && Array.isArray(props.scenarios)) {
+  if ((comp === 'AndGate' || comp === 'OrGate') && Array.isArray(props.scenarios)) {
+    const isAnd = comp === 'AndGate'
     const scenarios = props.scenarios as { p: boolean; q: boolean; label: string; output: boolean }[]
     const phase = String(props.phase || 'demonstration')
     const demonstration = phase === 'demonstration' || phase === 'truth-table' || phase === 'recap'
@@ -209,32 +217,36 @@ const VisualStage: React.FC<{
     const gatePulse = spring({ frame: Math.max(0, frame - 8), fps, config: { damping: 16 } })
     return (
       <div style={{ width: '94%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 10, color: '#e5e7eb', fontFamily: 'Inter, sans-serif' }}>
-        <div style={{ textAlign: 'center', fontSize: 18, color: '#a5b4fc', letterSpacing: 2, textTransform: 'uppercase' }}>{String(props.analogy || 'Logical conjunction')}</div>
+        <div style={{ textAlign: 'center', fontSize: 18, color: '#a5b4fc', letterSpacing: 2, textTransform: 'uppercase' }}>{String(props.analogy || (isAnd ? 'Logical conjunction' : 'Logical disjunction'))}</div>
         <svg viewBox="0 0 900 330" style={{ width: '100%', maxHeight: 300 }}>
           <defs>
             <filter id="and-glow"><feGaussianBlur stdDeviation="7" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
           </defs>
           <path d="M80 105 H330 M80 225 H330 M530 165 H795" stroke="#475569" strokeWidth="7" strokeLinecap="round" />
           <path d="M330 85 H415 A80 80 0 0 1 415 245 H330 Z" fill="#172554" stroke="#818cf8" strokeWidth="5" transform={`translate(0 ${Math.round((1-gatePulse)*8)})`} />
-          <text x="405" y="178" textAnchor="middle" fill="#c7d2fe" fontSize="36" fontWeight="700">AND</text>
+          <text x="405" y="178" textAnchor="middle" fill="#c7d2fe" fontSize="36" fontWeight="700">{isAnd ? 'AND' : 'OR'}</text>
           <circle cx="80" cy="105" r="25" fill={pColor} filter="url(#and-glow)" />
           <circle cx="80" cy="225" r="25" fill={qColor} filter="url(#and-glow)" />
           <circle cx="795" cy="165" r="30" fill={outColor} filter="url(#and-glow)" />
           <text x="80" y="57" textAnchor="middle" fill="#f8fafc" fontSize="22" fontWeight="700">P · {active?.p ? 'TRUE' : 'FALSE'}</text>
           <text x="80" y="286" textAnchor="middle" fill="#f8fafc" fontSize="22" fontWeight="700">Q · {active?.q ? 'TRUE' : 'FALSE'}</text>
           <text x="795" y="115" textAnchor="middle" fill="#f8fafc" fontSize="20" fontWeight="700">OUTPUT</text>
-          <text x="795" y="220" textAnchor="middle" fill="#f8fafc" fontSize="21" fontWeight="700">{reveal ? active?.output ? 'OPEN' : 'CLOSED' : '?'}</text>
+          <text x="795" y="220" textAnchor="middle" fill="#f8fafc" fontSize="21" fontWeight="700">{reveal ? active?.output ? 'TRUE' : 'FALSE' : '?'}</text>
           <text x="405" y="300" textAnchor="middle" fill="#94a3b8" fontSize="20">{active?.label}</text>
         </svg>
         {(phase === 'truth-table' || phase === 'recap') && (
           <div style={{ alignSelf: 'center', minWidth: 450, padding: '7px 16px', borderRadius: 12, backgroundColor: '#111827', border: '1px solid #334155' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, textAlign: 'center', color: '#94a3b8', fontSize: 16, paddingBottom: 4, borderBottom: '1px solid #334155' }}><b>P</b><b>Q</b><b>P ∧ Q</b><b>Outcome</b></div>
-            {scenarios.map((row, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, textAlign: 'center', color: i === index ? '#a5b4fc' : '#e2e8f0', fontSize: 17, fontWeight: i === index ? 700 : 400, paddingTop: 4 }}><span>{row.p ? 'T' : 'F'}</span><span>{row.q ? 'T' : 'F'}</span><span>{row.output ? 'T' : 'F'}</span><span>{row.output ? 'Open' : 'Closed'}</span></div>)}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, textAlign: 'center', color: '#94a3b8', fontSize: 16, paddingBottom: 4, borderBottom: '1px solid #334155' }}><b>P</b><b>Q</b><b>{isAnd ? 'P ∧ Q' : 'P ∨ Q'}</b></div>
+            {scenarios.map((row, i) => <div key={i} style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, textAlign: 'center', color: i === index ? '#a5b4fc' : '#e2e8f0', fontSize: 17, fontWeight: i === index ? 700 : 400, paddingTop: 4 }}><span>{row.p ? 'T' : 'F'}</span><span>{row.q ? 'T' : 'F'}</span><span>{row.output ? 'T' : 'F'}</span></div>)}
           </div>
         )}
         {phase === 'checkpoint' && <div style={{ textAlign: 'center', color: reveal ? '#86efac' : '#fde68a', fontSize: 21, fontWeight: 700 }}>{reveal ? scene.checkpoint?.reveal || 'False: both inputs must be true.' : scene.checkpoint?.prompt || 'Predict the output…'}</div>}
       </div>
     )
+  }
+
+  if (comp === 'TruthTable' || (/truth\s*table/i.test(titleAndNarration) && Array.isArray(props.steps))) {
+    return <TruthTableVisual props={props} title={scene.on_screen_text} frame={frame} duration={durationInFrames} context={titleAndNarration} />
   }
 
   if (['Mechanism', 'Circulation', 'Photosynthesis', 'BinarySearch', 'Dijkstra', 'GraphPlot', 'HistoricalStory', 'MolecularBond', 'SupplyDemand', 'FieldLines', 'CaseStudy', 'PlateTectonics'].includes(comp)) {
@@ -455,6 +467,42 @@ const VisualStage: React.FC<{
       <div style={{ fontSize: 36, fontWeight: 600, color: '#1f1f1f', lineHeight: 1.3, whiteSpace: 'pre-wrap' }}>
         {scene.on_screen_text}
       </div>
+    </div>
+  )
+}
+
+const TruthTableVisual: React.FC<{ props: Record<string, unknown>; title: string; frame: number; duration: number; context: string }> = ({ props, title, frame, duration, context }) => {
+  const operation = String(props.operator ?? (/disjunction|\bOR\b|∨/i.test(context) ? 'or' : 'and')).toLowerCase()
+  const symbol = operation === 'or' ? '∨' : '∧'
+  const rawRows = Array.isArray(props.rows) ? props.rows as { p?: unknown; q?: unknown; output?: unknown }[] : []
+  const rawSteps = Array.isArray(props.steps) ? props.steps as { label?: string; description?: string }[] : []
+  const legacyRows = rawSteps.flatMap(step => {
+    const inputMatch = `${step.label ?? ''} ${step.description ?? ''}`.match(/p\s*=\s*(true|false|t|f|1|0).*?q\s*=\s*(true|false|t|f|1|0)/i)
+    if (!inputMatch) return []
+    const truthy = (value: string) => /^(true|t|1)$/i.test(value)
+    return [{ p: truthy(inputMatch[1]), q: truthy(inputMatch[2]) }]
+  })
+  const inputPairs = rawRows.length ? rawRows : legacyRows
+  const rows = [[true, true], [true, false], [false, true], [false, false]].map(([p, q]) => {
+    const source = inputPairs.find(row => row.p === p && row.q === q)
+    const output = operation === 'or' ? p || q : p && q
+    return { p, q, output: source && typeof (source as { output?: unknown }).output === 'boolean' ? (source as { output: boolean }).output : output }
+  })
+  const activeRow = Math.min(rows.length - 1, Math.floor((frame / Math.max(1, duration)) * rows.length))
+  const tableStyle: React.CSSProperties = { width: 'min(86%, 760px)', alignSelf: 'center', color: '#f8fafc', fontFamily: 'Inter, sans-serif' }
+  const cellStyle: React.CSSProperties = { minHeight: 58, display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #3b4962', fontSize: 24, fontWeight: 600 }
+  return (
+    <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 20, color: '#f8fafc', fontFamily: 'Inter, sans-serif' }}>
+      <div style={{ textAlign: 'center', color: '#c7d2fe', fontSize: 34, fontWeight: 700 }}>{title || `Truth table for P ${symbol} Q`}</div>
+      <div style={{ ...tableStyle, display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', overflow: 'hidden', borderRadius: 18, border: '2px solid #64748b', background: '#111827' }}>
+        {["P", "Q", `P ${symbol} Q`].map(label => <div key={label} style={{ ...cellStyle, minHeight: 66, color: '#c7d2fe', background: '#1e293b', fontSize: 26 }}>{label}</div>)}
+        {rows.flatMap((row, index) => [
+          <div key={`${index}-p`} style={{ ...cellStyle, background: index === activeRow ? '#243552' : '#111827', borderColor: index === activeRow ? '#818cf8' : '#3b4962', color: row.p ? '#86efac' : '#fda4af' }}>{row.p ? 'T' : 'F'}</div>,
+          <div key={`${index}-q`} style={{ ...cellStyle, background: index === activeRow ? '#243552' : '#111827', borderColor: index === activeRow ? '#818cf8' : '#3b4962', color: row.q ? '#86efac' : '#fda4af' }}>{row.q ? 'T' : 'F'}</div>,
+          <div key={`${index}-result`} style={{ ...cellStyle, background: index === activeRow ? '#243552' : '#111827', borderColor: index === activeRow ? '#818cf8' : '#3b4962', color: index <= activeRow ? row.output ? '#86efac' : '#fda4af' : '#64748b' }}>{index <= activeRow ? row.output ? 'T' : 'F' : '·'}</div>,
+        ])}
+      </div>
+      <div style={{ textAlign: 'center', color: '#94a3b8', fontSize: 19 }}>T = true · F = false · {operation === 'or' ? 'true when at least one input is true' : 'true only when both inputs are true'}</div>
     </div>
   )
 }

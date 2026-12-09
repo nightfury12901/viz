@@ -18,15 +18,51 @@ interface ExtractionOutput {
   metadata: Record<string, string>
 }
 
+function hasUsableExtractedText(extracted: ExtractionOutput | null): extracted is ExtractionOutput {
+  if (!extracted?.pages?.length) return false
+  const body = extracted.pages.map(page => page.text
+    .replace(/thehelpers\.tech/gi, '')
+    .replace(/study resources for every semester/gi, '')
+    .replace(/original\s+.*?respective owners/gi, '')
+    .replace(/\b\d+\s*\/\s*\d+\b/g, '')
+  ).join('\n')
+  const words = body.toLowerCase().match(/[a-z0-9]{2,}/g) ?? []
+  const uniqueWordRatio = words.length ? new Set(words).size / words.length : 0
+  return body.trim().length >= 180 && new Set(words).size >= 20 && uniqueWordRatio >= 0.05
+}
+
+function fallbackCourseOutline(documents: DocumentSummary[]) {
+  return {
+    chapters: documents.map((document, documentIndex) => {
+      const candidates = [...(document.headings ?? []), ...(document.topics ?? [])]
+        .map(topic => topic.trim())
+        .filter(topic => topic.length >= 4 && !/thehelpers\.tech|study resources for every semester|original .*respective owners/i.test(topic))
+      const uniqueTopics = [...new Set(candidates)]
+      const unitHeading = uniqueTopics.find(topic => /^(unit|chapter|module|section|part)\s*\d+/i.test(topic))
+      const chapterTitle = unitHeading || document.filename.replace(/\.[^.]+$/, '') || `Source ${documentIndex + 1}`
+      const lessonTopics = uniqueTopics.filter(topic => topic !== unitHeading && !/^computer networks?\s*[-–]/i.test(topic))
+      const textTopics = (document.content.match(/\b(?:IPv4|IPv6|addressing|subnetting|routing|network devices|classful|classless|VLSM|FLSM|NAT|supernetting)\b/gi) ?? [])
+      const lessons = [...new Set([...lessonTopics, ...textTopics])].slice(0, 30).map(topic => ({
+        title: topic,
+        description: `Understand ${topic} from ${document.filename}.`,
+        estimated_duration: 180,
+      }))
+      return {
+        title: chapterTitle,
+        description: `Topics extracted from ${document.filename}.`,
+        lessons: lessons.length ? lessons : [{ title: `${chapterTitle}: key concepts`, description: `Review the readable concepts in ${document.filename}.`, estimated_duration: 180 }],
+      }
+    }),
+  }
+}
+
 export async function POST(req: NextRequest) {
-  let courseIdForError: string | undefined
   try {
     const supabase = await createClient()
     const { data: { user } } = await supabase.auth.getUser()
     if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
 
     const { courseId } = await req.json()
-    courseIdForError = courseId
 
     const { data: course } = await supabase
       .from('courses')
@@ -43,10 +79,26 @@ export async function POST(req: NextRequest) {
     await admin.from('courses').update({ status: 'processing' }).eq('id', courseId)
     await admin.from('documents').update({ processing_status: 'processing' }).eq('course_id', courseId)
 
-    const tempDir = path.join(os.tmpdir(), `learnify-extract-${courseId}-${Date.now()}`)
+    // Run extraction + OCR + outline generation asynchronously so large/scanned PDFs
+    // never stall the upload button HTTP request.
+    processCourseDocumentsInBackground(courseId, documents).catch(console.error)
+
+    return NextResponse.json({ success: true, status: 'processing' })
+  } catch (error) {
+    console.error('[Process API]', error)
+    return NextResponse.json({ error: 'Failed to start processing' }, { status: 500 })
+  }
+}
+
+async function processCourseDocumentsInBackground(courseId: string, documents: any[]) {
+  const admin = createAdminClient()
+  const tempDir = path.join(os.tmpdir(), `learnify-extract-${courseId}-${Date.now()}`)
+
+  try {
     await fs.mkdir(tempDir, { recursive: true })
 
     const docSummaries: DocumentSummary[] = []
+    const extractionFailures: string[] = []
     const scriptPath = path.join(process.cwd(), 'scripts', 'extract_document.py')
 
     try {
@@ -54,7 +106,7 @@ export async function POST(req: NextRequest) {
         try {
           let extracted: ExtractionOutput | null = doc.extracted_content as ExtractionOutput | null
 
-          if (!extracted) {
+          if (!hasUsableExtractedText(extracted)) {
             const { data: fileBlob, error: dlErr } = await admin.storage
               .from('documents')
               .download(doc.storage_path)
@@ -69,6 +121,7 @@ export async function POST(req: NextRequest) {
 
             const { stdout } = await execFileAsync('python', [scriptPath, localFile, doc.file_type], {
               maxBuffer: 25 * 1024 * 1024,
+              env: { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1' },
             })
 
             extracted = JSON.parse(stdout) as ExtractionOutput
@@ -83,6 +136,10 @@ export async function POST(req: NextRequest) {
             })
             .eq('id', doc.id)
 
+          if (!hasUsableExtractedText(extracted)) {
+            throw new Error(`${doc.filename} did not yield readable text. Check that OCR dependencies are installed, then retry.`)
+          }
+
           const combinedText = (extracted.pages || [])
             .map(p => `[Page/Slide ${p.page}]\n${p.text}`)
             .join('\n\n')
@@ -91,9 +148,12 @@ export async function POST(req: NextRequest) {
             filename: doc.filename,
             content: combinedText || `Document ${doc.filename}`,
             pageCount: extracted.page_count || 1,
+            headings: extracted.headings ?? [],
+            topics: extracted.topics ?? [],
           })
         } catch (docErr) {
           console.error(`[Process API] Document ${doc.filename} failed:`, docErr)
+          extractionFailures.push(docErr instanceof Error ? docErr.message : `${doc.filename} could not be read.`)
           await admin.from('documents').update({ processing_status: 'failed' }).eq('id', doc.id)
         }
       }
@@ -102,12 +162,23 @@ export async function POST(req: NextRequest) {
     }
 
     if (!docSummaries.length) {
+      console.error(`[Process API] No readable content extracted for ${courseId}:`, extractionFailures)
       await admin.from('courses').update({ status: 'failed' }).eq('id', courseId)
-      return NextResponse.json({ error: 'All documents failed extraction' }, { status: 500 })
+      return
     }
 
     const ai = createAIProvider()
-    const outlineResult = await ai.generateCourseOutline(docSummaries)
+    let outlineResult = await ai.generateCourseOutline(docSummaries)
+    if (!outlineResult.chapters?.some(chapter => chapter.title?.trim() && chapter.lessons?.length)) {
+      console.warn('[Process API] AI returned an empty outline; using extracted headings as a recovery outline.')
+      outlineResult = fallbackCourseOutline(docSummaries)
+    }
+    if (!outlineResult.chapters.length) {
+      throw new Error('No chapters could be built from the extracted material.')
+    }
+
+    // Clear any prior partial chapters if re-processing
+    await admin.from('chapters').delete().eq('course_id', courseId)
 
     for (let ci = 0; ci < outlineResult.chapters.length; ci++) {
       const ch = outlineResult.chapters[ci]
@@ -139,17 +210,8 @@ export async function POST(req: NextRequest) {
     }
 
     await admin.from('courses').update({ status: 'outline_ready' }).eq('id', courseId)
-    return NextResponse.json({ success: true })
   } catch (error) {
-    console.error('[Process API]', error)
-    if (courseIdForError) {
-      try {
-        const admin = createAdminClient()
-        await admin.from('courses').update({ status: 'failed' }).eq('id', courseIdForError)
-      } catch {
-        // ignore secondary error
-      }
-    }
-    return NextResponse.json({ error: 'Processing failed' }, { status: 500 })
+    console.error(`[Process API] Background processing failed for ${courseId}:`, error)
+    await admin.from('courses').update({ status: 'failed' }).eq('id', courseId)
   }
 }

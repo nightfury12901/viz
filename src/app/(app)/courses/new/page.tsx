@@ -107,11 +107,16 @@ export default function NewCoursePage() {
         ))
       }
 
-      await fetch('/api/courses/process', {
+      const processRes = await fetch('/api/courses/process', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ courseId: course.id }),
       })
+
+      if (!processRes.ok) {
+        const errBody = await processRes.json().catch(() => ({}))
+        throw new Error(errBody.error || 'Document processing failed. Please try again.')
+      }
 
       router.push(`/courses/${course.id}/processing`)
     } catch (err) {

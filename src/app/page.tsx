@@ -3,8 +3,6 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { BookOpen, FileText, Play, Brain, HelpCircle, Sparkles, Check, ArrowRight } from 'lucide-react'
 
-export const instant = false
-
 export default async function HomePage() {
   const supabase = await createClient()
   const { data: { user } } = await supabase.auth.getUser()

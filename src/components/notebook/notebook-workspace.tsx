@@ -320,6 +320,28 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
                   </span>
                 </div>
               )}
+
+              {course.status === 'failed' && (
+                <div className="flex items-center justify-between gap-3 rounded-xl bg-white p-3 border border-[#f5c2c7]">
+                  <span className="text-xs font-medium text-[#c5221f]">
+                    Source processing did not complete.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await fetch('/api/courses/process', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ courseId: course.id }),
+                      })
+                      setCourse(prev => ({ ...prev, status: 'processing' }))
+                    }}
+                    className="inline-flex items-center gap-1 rounded-full bg-[#1a73e8] px-3.5 py-1.5 text-xs font-medium text-white hover:bg-[#1557b0]">
+                    <RotateCcw className="h-3 w-3" />
+                    Retry processing
+                  </button>
+                </div>
+              )}
             </div>
 
             {messages.length === 0 ? (
@@ -536,12 +558,20 @@ export function NotebookWorkspace({ course: initialCourse, documents, chapters: 
                             </div>
                           )
                           return watchable ? (
-                            <Link
-                              key={lesson.id}
-                              href={`/courses/${course.id}/lessons/${lesson.id}`}
-                              className="block hover:bg-[#f8fafd] transition-colors">
-                              {row}
-                            </Link>
+                            <div key={lesson.id} className="group flex items-center hover:bg-[#f8fafd] transition-colors">
+                              <Link href={`/courses/${course.id}/lessons/${lesson.id}`} className="min-w-0 flex-1">
+                                {row}
+                              </Link>
+                              <button
+                                type="button"
+                                onClick={() => handleRetryLesson(lesson.id)}
+                                disabled={retryingId === lesson.id}
+                                className="mr-3 inline-flex shrink-0 items-center gap-1 rounded-full border border-[#e1e5ea] px-2.5 py-1 text-[10px] text-[#5f6368] opacity-100 hover:text-[#1a73e8] disabled:opacity-50 lg:opacity-0 lg:group-hover:opacity-100"
+                                aria-label={`Regenerate video for ${lesson.title}`}>
+                                {retryingId === lesson.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <RotateCcw className="h-3 w-3" />}
+                                <span>{retryingId === lesson.id ? 'Building' : 'Rebuild'}</span>
+                              </button>
+                            </div>
                           ) : (
                             <div key={lesson.id}>{row}</div>
                           )

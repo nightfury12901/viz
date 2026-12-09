@@ -3,8 +3,6 @@ import { createClient } from '@/lib/supabase/server'
 import { NotebookWorkspace } from '@/components/notebook/notebook-workspace'
 import type { Chapter, Lesson } from '@/types'
 
-export const instant = false
-
 export default async function CourseDetailPage({ params }: { params: Promise<{ courseId: string }> }) {
   const { courseId } = await params
   const supabase = await createClient()

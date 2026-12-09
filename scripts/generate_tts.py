@@ -106,6 +106,10 @@ async def main_async(input_json_path: str, output_dir: str, voice: str):
 
 
 if __name__ == "__main__":
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) < 3:
         print(json.dumps({"error": "Usage: generate_tts.py <input_json_path> <output_dir> [voice]"}))
         sys.exit(1)

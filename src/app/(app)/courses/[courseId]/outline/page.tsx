@@ -13,6 +13,8 @@ export default function OutlinePage() {
   const [courseTitle, setCourseTitle] = useState('')
   const [loading, setLoading] = useState(true)
   const [approving, setApproving] = useState(false)
+  const [reprocessing, setReprocessing] = useState(false)
+  const [reprocessError, setReprocessError] = useState('')
   const router = useRouter()
   const supabase = createClient()
 
@@ -99,6 +101,24 @@ export default function OutlinePage() {
     router.push(`/courses/${courseId}`)
   }
 
+  const handleRetryDetection = async () => {
+    setReprocessing(true)
+    setReprocessError('')
+    try {
+      const response = await fetch('/api/courses/process', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ courseId }),
+      })
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error || 'Could not re-read these sources.')
+      router.push(`/courses/${courseId}/processing`)
+    } catch (error) {
+      setReprocessError(error instanceof Error ? error.message : 'Could not re-read these sources.')
+      setReprocessing(false)
+    }
+  }
+
   const selectedLessons = outline.reduce((acc, ch) => acc + ch.lessons.filter(l => l.selected).length, 0)
   const estimatedTime = Math.ceil(selectedLessons * 3)
 
@@ -125,6 +145,17 @@ export default function OutlinePage() {
           </p>
         </div>
       </div>
+
+      {outline.length === 0 && (
+        <div className="rounded-2xl border border-[#f9ab00]/40 bg-[#fef7e0]/60 p-6">
+          <h2 className="text-sm font-semibold text-[#1f1f1f]">No chapters were detected</h2>
+          <p className="mt-1 text-sm text-[#5f6368]">The source may be scanned or have a sparse text layer. Scan it again with OCR to recover the chapter topics.</p>
+          {reprocessError && <p role="alert" className="mt-3 text-sm text-[#c5221f]">{reprocessError}</p>}
+          <button onClick={handleRetryDetection} disabled={reprocessing} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#1a73e8] px-4 py-2 text-sm font-medium text-white disabled:opacity-50">
+            {reprocessing ? <><Loader2 className="h-4 w-4 animate-spin" />Scanning sources…</> : <><Sparkles className="h-4 w-4" />Scan again with OCR</>}
+          </button>
+        </div>
+      )}
 
       <div className="space-y-4">
         {outline.map((chapter, ci) => (

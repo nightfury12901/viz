@@ -14,6 +14,7 @@ import json
 import re
 import sys
 import os
+from collections import Counter
 
 FORMULA_PATTERN = re.compile(r"(?:[A-Za-z]+\([^)]+\)\s*=|[=∑∫√±≤≥≠≈→←]|[\^_][{0-9A-Za-z]+)")
 
@@ -33,7 +34,15 @@ def detect_headings(text: str) -> list[str]:
     headings = []
     for line in text.splitlines():
         s = line.strip()
-        if 3 <= len(s) <= 90 and not s.endswith(".") and (
+        normalized = re.sub(r"[^a-z0-9]+", "", s.lower())
+        noise = (
+            not normalized
+            or normalized in {"the", "tech", "ech", "srm", "computing", "original", "lab"}
+            or PDF_BOILERPLATE.search(s)
+            or re.fullmatch(r"(?:pg)?\d+(?:/\d+)?", normalized)
+            or len(re.findall(r"[a-z]", normalized)) < 4
+        )
+        if not noise and 4 <= len(s) <= 90 and not s.endswith(".") and (
             s.istitle() or s.isupper() or re.match(r"^(chapter|unit|module|section|part|\d+(\.\d+)*)\b", s, re.I)
         ):
             headings.append(s)
@@ -62,6 +71,18 @@ def get_ocr_engine():
         return None
 
 
+PDF_BOILERPLATE = re.compile(
+    r"(?:thehelpers\.tech|study resources for every semester|original\s+.*respective owners|^\d+\s*/\s*\d+$)",
+    re.IGNORECASE,
+)
+
+
+def meaningful_pdf_text(text: str) -> str:
+    lines = [line.strip() for line in text.splitlines() if line.strip()]
+    body = [line for line in lines if not PDF_BOILERPLATE.search(line)]
+    return "\n".join(body)
+
+
 def extract_pdf(path: str):
     import fitz  # PyMuPDF
 
@@ -69,21 +90,26 @@ def extract_pdf(path: str):
     pages = []
     all_headings = []
     ocr_engine = None
+    ocr_engine_checked = False
+    ocr_pages = 0
 
     for i, page in enumerate(doc):
         text = page.get_text("text").strip()
         has_ocr = False
 
-        # If a page has very little selectable text, run OCR on rendered page image
-        if len(text) < 40:
-            if ocr_engine is None:
+        # Scan-like PDFs may have a selectable footer over a page image. Judge
+        # the body after removing recurring headers and watermarks, not raw length.
+        if len(meaningful_pdf_text(text)) < 80:
+            if not ocr_engine_checked:
                 ocr_engine = get_ocr_engine()
+                ocr_engine_checked = True
             if ocr_engine is not None:
-                pix = page.get_pixmap(dpi=150)
+                pix = page.get_pixmap(dpi=105, alpha=False)
                 ocr_text = run_ocr_on_bytes(pix.tobytes("png"), ocr_engine).strip()
                 if ocr_text:
-                    text = f"{text}\n{ocr_text}".strip()
+                    text = f"{ocr_text}\n{text}".strip()
                     has_ocr = True
+                    ocr_pages += 1
 
         headings = detect_headings(text)
         all_headings.extend(headings)
@@ -95,12 +121,26 @@ def extract_pdf(path: str):
             "formulas": detect_formulas(text),
         })
 
+    readable_pages = sum(len(meaningful_pdf_text(page["text"])) >= 80 for page in pages)
+    if doc.page_count and readable_pages == 0:
+        raise ValueError(
+            "No readable page content was found. This PDF appears to be scanned; install rapidocr-onnxruntime and retry."
+        )
+
+    heading_counts = Counter(re.sub(r"[^a-z0-9]+", "", heading.lower()) for heading in all_headings)
+    repeated_threshold = max(4, int(len(pages) * 0.15))
+    unique_headings = []
+    for heading in all_headings:
+        normalized = re.sub(r"[^a-z0-9]+", "", heading.lower())
+        if heading_counts[normalized] < repeated_threshold and heading not in unique_headings:
+            unique_headings.append(heading)
+
     return {
         "page_count": len(doc),
         "pages": pages,
-        "headings": list(dict.fromkeys(all_headings))[:50],
-        "topics": list(dict.fromkeys(all_headings))[:20],
-        "metadata": {k: str(v) for k, v in (doc.metadata or {}).items() if v},
+        "headings": unique_headings[:120],
+        "topics": unique_headings[:80],
+        "metadata": {**{k: str(v) for k, v in (doc.metadata or {}).items() if v}, "ocr_pages": str(ocr_pages)},
     }
 
 
@@ -237,6 +277,11 @@ def extract_epub(path: str):
 
 
 def main():
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "reconfigure"):
+        sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
     if len(sys.argv) < 3:
         print(json.dumps({"error": "Usage: extract_document.py <path> <file_type>"}))
         sys.exit(1)
@@ -260,9 +305,9 @@ def main():
         else:
             raise ValueError(f"Unsupported file type: {file_type}")
 
-        print(json.dumps(result, ensure_ascii=False))
+        print(json.dumps(result, ensure_ascii=True))
     except Exception as exc:
-        print(json.dumps({"error": str(exc)}))
+        print(json.dumps({"error": str(exc)}, ensure_ascii=True))
         sys.exit(1)
 
 

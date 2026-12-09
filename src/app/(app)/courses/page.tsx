@@ -4,8 +4,6 @@ import Link from 'next/link'
 import { formatRelativeTime } from '@/lib/utils'
 import { Plus, Sparkles, Clock } from 'lucide-react'
 
-export const instant = false
-
 const NOTEBOOK_THEMES = [
   { bg: 'bg-[#e8f0fe]', icon: '📘' },
   { bg: 'bg-[#fef7e0]', icon: '📒' },
