@@ -5,8 +5,11 @@ import Link from 'next/link'
 import { useParams, useSearchParams } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import { AnimationPlayer } from '@/components/animations'
-import { ArrowLeft, RefreshCw, MessageSquare, Sparkles, Loader2, Play, Layers } from 'lucide-react'
-import type { Lesson, Quiz, Flashcard } from '@/types'
+import {
+  ArrowLeft, RefreshCw, MessageSquare, Sparkles, Loader2, Play, Layers,
+  CheckCircle2, ChevronLeft, ChevronRight, Printer
+} from 'lucide-react'
+import type { Lesson, Quiz, Flashcard, RevisionNote } from '@/types'
 
 export default function LessonPage() {
   return (
@@ -29,6 +32,9 @@ function LessonStudioContent() {
   const [lesson, setLesson] = useState<Lesson | null>(null)
   const [quiz, setQuiz] = useState<Quiz | null>(null)
   const [flashcards, setFlashcards] = useState<Flashcard[]>([])
+  const [revisionNote, setRevisionNote] = useState<RevisionNote | null>(null)
+  const [courseLessons, setCourseLessons] = useState<{ id: string; title: string; generation_status: string }[]>([])
+  const [completed, setCompleted] = useState(false)
   const [activeTab, setActiveTab] = useState<'overview' | 'quiz' | 'flashcards' | 'ai'>(initialTab)
   const [viewMode, setViewMode] = useState<'video' | 'interactive'>('video')
   const [aiQuestion, setAiQuestion] = useState('')
@@ -42,17 +48,60 @@ function LessonStudioContent() {
 
   useEffect(() => {
     const load = async () => {
-      const [{ data: lessonData }, { data: quizData }, { data: flashcardData }] = await Promise.all([
+      const { data: { user } } = await supabase.auth.getUser()
+
+      const [
+        { data: lessonData },
+        { data: quizData },
+        { data: flashcardData },
+        { data: noteData },
+        { data: chaptersData },
+      ] = await Promise.all([
         supabase.from('lessons').select('*').eq('id', lessonId).single(),
         supabase.from('quizzes').select('*').eq('lesson_id', lessonId).single(),
         supabase.from('flashcards').select('*').eq('lesson_id', lessonId),
+        supabase.from('revision_notes').select('*').eq('lesson_id', lessonId).single(),
+        supabase.from('chapters').select('id, position, lessons(id, title, position, generation_status)').eq('course_id', courseId).order('position'),
       ])
+
       setLesson(lessonData)
       setQuiz(quizData)
       setFlashcards(flashcardData ?? [])
+      setRevisionNote(noteData)
+
+      const ordered = (chaptersData ?? []).flatMap((ch: any) =>
+        [...(ch.lessons ?? [])].sort((a: any, b: any) => a.position - b.position)
+      )
+      setCourseLessons(ordered)
+
+      if (user) {
+        const { data: prog } = await supabase
+          .from('lesson_progress')
+          .select('completed')
+          .eq('user_id', user.id)
+          .eq('lesson_id', lessonId)
+          .single()
+        setCompleted(Boolean(prog?.completed))
+      }
     }
     load()
-  }, [lessonId, supabase])
+  }, [courseId, lessonId, supabase])
+
+  const markCompleted = async () => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+    const nextVal = !completed
+    setCompleted(nextVal)
+    await supabase.from('lesson_progress').upsert(
+      {
+        user_id: user.id,
+        lesson_id: lessonId,
+        completed: nextVal,
+        watched_seconds: lesson?.duration ?? 0,
+      },
+      { onConflict: 'user_id,lesson_id' }
+    )
+  }
 
   const handleAskAI = async () => {
     if (!aiQuestion.trim()) return
@@ -97,12 +146,15 @@ function LessonStudioContent() {
     )
   }
 
+  const currentIdx = courseLessons.findIndex(l => l.id === lessonId)
+  const prevLesson = currentIdx > 0 ? courseLessons[currentIdx - 1] : null
+  const nextLesson = currentIdx >= 0 && currentIdx < courseLessons.length - 1 ? courseLessons[currentIdx + 1] : null
   const animScene = lesson.lesson_script?.scenes?.find(s => s.animation_component)
 
   return (
     <div className="mx-auto max-w-6xl space-y-5">
       {/* Top Bar */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 print:hidden">
         <div className="flex items-center gap-3 min-w-0">
           <Link
             href={`/courses/${courseId}`}
@@ -113,29 +165,42 @@ function LessonStudioContent() {
           <h1 className="truncate text-lg font-medium text-[#1f1f1f]">{lesson.title}</h1>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-white p-1">
+        <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setViewMode('video')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              viewMode === 'video' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368]'
+            onClick={markCompleted}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors ${
+              completed
+                ? 'border-[#81c995] bg-[#e6f4ea] text-[#137333]'
+                : 'border-[#e1e5ea] bg-white text-[#444746] hover:bg-[#f0f4f9]'
             }`}>
-            <Play className="h-3 w-3" />
-            Video
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            {completed ? 'Completed' : 'Mark complete'}
           </button>
-          <button
-            onClick={() => setViewMode('interactive')}
-            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-              viewMode === 'interactive' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368]'
-            }`}>
-            <Layers className="h-3 w-3" />
-            Visual diagram
-          </button>
+
+          <div className="flex items-center gap-1 rounded-full border border-[#e1e5ea] bg-white p-1">
+            <button
+              onClick={() => setViewMode('video')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                viewMode === 'video' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368]'
+              }`}>
+              <Play className="h-3 w-3" />
+              Video
+            </button>
+            <button
+              onClick={() => setViewMode('interactive')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                viewMode === 'interactive' ? 'bg-[#e8f0fe] text-[#1a73e8]' : 'text-[#5f6368]'
+              }`}>
+              <Layers className="h-3 w-3" />
+              Visual diagram
+            </button>
+          </div>
         </div>
       </div>
 
       <div className="grid gap-5 lg:grid-cols-12">
         {/* Left/Main: Video + Interactive Visual + Controls */}
-        <div className="lg:col-span-7 space-y-4">
+        <div className="lg:col-span-7 space-y-4 print:hidden">
           {viewMode === 'video' ? (
             <div className="relative overflow-hidden rounded-2xl border border-[#e1e5ea] bg-[#1f1f1f] aspect-video">
               {lesson.generation_status === 'completed' && lesson.video_url ? (
@@ -144,6 +209,7 @@ function LessonStudioContent() {
                   src={lesson.video_url}
                   className="h-full w-full object-cover"
                   controls
+                  onEnded={() => { if (!completed) markCompleted() }}
                   onRateChange={e => setPlaybackSpeed((e.target as HTMLVideoElement).playbackRate)}
                 />
               ) : (
@@ -225,13 +291,34 @@ function LessonStudioContent() {
               <p className="text-sm text-[#1f1f1f] leading-relaxed whitespace-pre-wrap">{altExplanation}</p>
             </div>
           )}
+
+          {/* Previous / Next Lesson Controls */}
+          <div className="flex items-center justify-between pt-2">
+            {prevLesson && prevLesson.generation_status === 'completed' ? (
+              <Link
+                href={`/courses/${courseId}/lessons/${prevLesson.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#e1e5ea] bg-white px-4 py-2 text-xs font-medium text-[#444746] hover:bg-[#f0f4f9]">
+                <ChevronLeft className="h-3.5 w-3.5" />
+                Previous lesson
+              </Link>
+            ) : <span />}
+
+            {nextLesson && nextLesson.generation_status === 'completed' ? (
+              <Link
+                href={`/courses/${courseId}/lessons/${nextLesson.id}`}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#1a73e8] px-4 py-2 text-xs font-medium text-white hover:bg-[#1557b0]">
+                Next lesson
+                <ChevronRight className="h-3.5 w-3.5" />
+              </Link>
+            ) : null}
+          </div>
         </div>
 
         {/* Right Panel: NotebookLM-style Studio Tabs */}
-        <div className="lg:col-span-5 rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden flex flex-col max-h-[75vh]">
-          <div className="flex border-b border-[#f0f4f9] p-1.5 gap-1 bg-[#f8fafd]">
+        <div className="lg:col-span-5 rounded-2xl border border-[#e1e5ea] bg-white overflow-hidden flex flex-col max-h-[75vh] print:col-span-12 print:max-h-none print:border-none">
+          <div className="flex border-b border-[#f0f4f9] p-1.5 gap-1 bg-[#f8fafd] print:hidden">
             {([
-              { id: 'overview', label: 'Guide' },
+              { id: 'overview', label: 'Guide & Notes' },
               { id: 'quiz', label: 'Quiz' },
               { id: 'flashcards', label: 'Flashcards' },
               { id: 'ai', label: 'Ask AI' },
@@ -250,7 +337,7 @@ function LessonStudioContent() {
           </div>
 
           <div className="flex-1 overflow-y-auto p-5">
-            {activeTab === 'overview' && <OverviewTab lesson={lesson} />}
+            {activeTab === 'overview' && <OverviewTab lesson={lesson} revisionNote={revisionNote} />}
             {activeTab === 'quiz' && (quiz ? <QuizTab quiz={quiz} /> : <p className="py-10 text-center text-xs text-[#5f6368]">No quiz for this lesson yet.</p>)}
             {activeTab === 'flashcards' && <FlashcardsTab flashcards={flashcards} />}
             {activeTab === 'ai' && (
@@ -269,12 +356,21 @@ function LessonStudioContent() {
   )
 }
 
-function OverviewTab({ lesson }: { lesson: Lesson }) {
+function OverviewTab({ lesson, revisionNote }: { lesson: Lesson; revisionNote: RevisionNote | null }) {
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-base font-medium text-[#1f1f1f]">{lesson.title}</h2>
-        {lesson.description && <p className="mt-1 text-xs text-[#5f6368]">{lesson.description}</p>}
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <h2 className="text-base font-medium text-[#1f1f1f]">{lesson.title}</h2>
+          {lesson.description && <p className="mt-1 text-xs text-[#5f6368]">{lesson.description}</p>}
+        </div>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e1e5ea] px-3 py-1.5 text-[11px] font-medium text-[#444746] hover:bg-[#f0f4f9] print:hidden">
+          <Printer className="h-3.5 w-3.5" />
+          Export PDF
+        </button>
       </div>
 
       {lesson.learning_objectives?.length > 0 && (
@@ -330,16 +426,69 @@ function OverviewTab({ lesson }: { lesson: Lesson }) {
           </div>
         </div>
       )}
+
+      {revisionNote?.content && (
+        <div className="border-t border-[#f0f4f9] pt-4 space-y-3">
+          <h3 className="text-xs font-medium uppercase tracking-wider text-[#5f6368]">Revision Notes</h3>
+          {revisionNote.content.summary && (
+            <p className="text-xs text-[#444746] leading-relaxed">{revisionNote.content.summary}</p>
+          )}
+          {revisionNote.content.key_points?.length > 0 && (
+            <ul className="space-y-1 text-xs text-[#444746] list-disc pl-4">
+              {revisionNote.content.key_points.map((kp, i) => (
+                <li key={i}>{kp}</li>
+              ))}
+            </ul>
+          )}
+          {revisionNote.content.formulas?.length > 0 && (
+            <div className="rounded-xl bg-[#f0f4f9] p-3 text-xs font-mono text-[#1f1f1f] space-y-1">
+              {revisionNote.content.formulas.map((f, i) => <div key={i}>{f}</div>)}
+            </div>
+          )}
+        </div>
+      )}
+
+      {(lesson.source_references?.length ?? 0) > 0 && (
+        <div className="border-t border-[#f0f4f9] pt-3">
+          <h3 className="mb-1.5 text-xs font-medium uppercase tracking-wider text-[#5f6368]">Sources</h3>
+          <div className="flex flex-wrap gap-1.5">
+            {lesson.source_references.map((ref, i) => (
+              <span key={i} className="rounded-full bg-[#f0f4f9] px-2.5 py-0.5 text-[11px] text-[#5f6368]">
+                {ref.filename}{ref.page ? ` · p.${ref.page}` : ''}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
 function QuizTab({ quiz }: { quiz: Quiz }) {
+  const supabase = createClient()
   const [current, setCurrent] = useState(0)
   const [selected, setSelected] = useState<number | boolean | null>(null)
   const [showResult, setShowResult] = useState(false)
   const [score, setScore] = useState(0)
   const [skipped, setSkipped] = useState(false)
+  const [savedAttempt, setSavedAttempt] = useState(false)
+
+  useEffect(() => {
+    if (current >= quiz.questions.length && !savedAttempt && !skipped) {
+      setSavedAttempt(true)
+      supabase.auth.getUser().then(({ data: { user } }) => {
+        if (user) {
+          supabase.from('quiz_attempts').insert({
+            user_id: user.id,
+            quiz_id: quiz.id,
+            score,
+            total_questions: quiz.questions.length,
+            answers: [],
+          })
+        }
+      })
+    }
+  }, [current, quiz.id, quiz.questions.length, savedAttempt, score, skipped, supabase])
 
   if (skipped) {
     return (
@@ -360,7 +509,7 @@ function QuizTab({ quiz }: { quiz: Quiz }) {
         <h3 className="text-lg font-medium text-[#1f1f1f]">Quiz complete</h3>
         <p className="text-sm text-[#5f6368]">Score: {score} / {quiz.questions.length}</p>
         <button
-          onClick={() => { setCurrent(0); setScore(0); setSelected(null); setShowResult(false) }}
+          onClick={() => { setCurrent(0); setScore(0); setSelected(null); setShowResult(false); setSavedAttempt(false) }}
           className="rounded-full border border-[#e1e5ea] px-5 py-2 text-xs font-medium text-[#1f1f1f] hover:bg-[#f0f4f9]">
           Try again
         </button>

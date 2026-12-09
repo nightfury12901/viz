@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Loader2, Sparkles } from 'lucide-react'
+import { Send, Loader2, Sparkles, Mic, Square } from 'lucide-react'
 
 interface Message {
   role: 'user' | 'assistant'
@@ -16,6 +16,10 @@ export default function DoubtSolverPage() {
   const [messages, setMessages] = useState<Message[]>([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
   const bottomRef = useRef<HTMLDivElement>(null)
   const supabase = createClient()
 
@@ -33,6 +37,43 @@ export default function DoubtSolverPage() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  const toggleVoiceRecording = async () => {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop()
+      setRecording(false)
+      return
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const recorder = new MediaRecorder(stream)
+      audioChunksRef.current = []
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop())
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+        setTranscribing(true)
+        try {
+          const fd = new FormData()
+          fd.append('audio', blob, 'question.webm')
+          const res = await fetch('/api/ai/transcribe', { method: 'POST', body: fd })
+          const data = await res.json()
+          if (data.text) {
+            setInput(prev => (prev ? `${prev} ${data.text}` : data.text))
+          }
+        } finally {
+          setTranscribing(false)
+        }
+      }
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setRecording(true)
+    } catch {
+      // Microphone permission denied or unavailable
+    }
+  }
 
   const sendMessage = async (textOverride?: string) => {
     const query = (textOverride ?? input).trim()
@@ -79,7 +120,7 @@ export default function DoubtSolverPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-normal text-[#1f1f1f]">Ask AI</h1>
-          <p className="text-sm text-[#5f6368]">Answers grounded in your uploaded notebook sources</p>
+          <p className="text-sm text-[#5f6368]">Type or speak your question — grounded in your uploaded notebook sources</p>
         </div>
         <select
           value={selectedCourse}
@@ -92,7 +133,6 @@ export default function DoubtSolverPage() {
         </select>
       </div>
 
-      {/* Chat Panel */}
       <div className="flex-1 overflow-y-auto rounded-2xl border border-[#e1e5ea] bg-white p-5 space-y-4">
         {!messages.length ? (
           <div className="flex h-full flex-col items-center justify-center gap-5 text-center">
@@ -101,7 +141,7 @@ export default function DoubtSolverPage() {
             </div>
             <div>
               <h3 className="text-base font-medium text-[#1f1f1f]">Ask anything about your notebook</h3>
-              <p className="mt-1 text-xs text-[#5f6368]">Pick a prompt below or type your own question</p>
+              <p className="mt-1 text-xs text-[#5f6368]">Pick a prompt below, type, or use the mic button</p>
             </div>
             <div className="grid w-full max-w-md gap-2 sm:grid-cols-2">
               {suggestedQuestions.map(q => (
@@ -140,21 +180,42 @@ export default function DoubtSolverPage() {
         )}
       </div>
 
-      {/* Prompt bar */}
-      <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-white px-4 py-2">
+      <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-white px-3 py-2">
+        <button
+          type="button"
+          onClick={toggleVoiceRecording}
+          disabled={!selectedCourse || transcribing}
+          title={recording ? 'Stop recording' : 'Voice question (Whisper STT)'}
+          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-40 ${
+            recording ? 'bg-[#fce8e6] text-[#d93025]' : 'text-[#5f6368] hover:bg-[#f0f4f9]'
+          }`}>
+          {transcribing ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : recording ? (
+            <Square className="h-4 w-4" />
+          ) : (
+            <Mic className="h-4 w-4" />
+          )}
+        </button>
         <input
           type="text"
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-          placeholder={selectedCourse ? 'Ask a question about your sources…' : 'Create or select a notebook first…'}
+          placeholder={
+            recording
+              ? 'Listening… click stop when done'
+              : selectedCourse
+              ? 'Ask a question about your sources…'
+              : 'Create or select a notebook first…'
+          }
           disabled={!selectedCourse}
           className="flex-1 bg-transparent text-sm text-[#1f1f1f] placeholder-[#80868b] outline-none disabled:opacity-50"
         />
         <button
           onClick={() => sendMessage()}
           disabled={loading || !input.trim() || !selectedCourse}
-          className="flex h-9 w-9 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors">
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors">
           <Send className="h-4 w-4" />
         </button>
       </div>

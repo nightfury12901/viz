@@ -2,9 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react'
 import Link from 'next/link'
+import { createClient } from '@/lib/supabase/client'
 import {
   FileText, Plus, Send, Sparkles, Play, Brain, HelpCircle, BookOpen,
-  CheckCircle2, Loader2, Clock, AlertCircle, ChevronRight, Layers, ArrowLeft
+  CheckCircle2, Loader2, Clock, AlertCircle, ChevronRight, Layers, ArrowLeft, Mic, Square, RotateCcw
 } from 'lucide-react'
 import type { Course, Document, Chapter, Lesson } from '@/types'
 
@@ -20,7 +21,10 @@ interface ChatMessage {
   sources?: { filename: string; page?: number }[]
 }
 
-export function NotebookWorkspace({ course, documents, chapters }: NotebookWorkspaceProps) {
+export function NotebookWorkspace({ course: initialCourse, documents, chapters: initialChapters }: NotebookWorkspaceProps) {
+  const supabase = createClient()
+  const [course, setCourse] = useState(initialCourse)
+  const [chapters, setChapters] = useState(initialChapters)
   const [mobilePanel, setMobilePanel] = useState<'sources' | 'chat' | 'studio'>('chat')
   const [selectedDocs, setSelectedDocs] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(documents.map(d => [d.id, true]))
@@ -28,11 +32,40 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
   const [messages, setMessages] = useState<ChatMessage[]>([])
   const [input, setInput] = useState('')
   const [asking, setAsking] = useState(false)
+  const [recording, setRecording] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
+  const [retryingId, setRetryingId] = useState<string | null>(null)
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null)
+  const audioChunksRef = useRef<Blob[]>([])
   const chatEndRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // Live poll while course or any lesson is actively processing/generating
+  useEffect(() => {
+    const hasActive =
+      course.status === 'processing' ||
+      course.status === 'generating' ||
+      course.status === 'created' ||
+      chapters.some(ch =>
+        (ch.lessons ?? []).some(l => !['completed', 'failed'].includes(l.generation_status))
+      )
+
+    if (!hasActive) return
+
+    const timer = setInterval(async () => {
+      const [{ data: freshCourse }, { data: freshChapters }] = await Promise.all([
+        supabase.from('courses').select('*').eq('id', course.id).single(),
+        supabase.from('chapters').select('*, lessons(*)').eq('course_id', course.id).order('position'),
+      ])
+      if (freshCourse) setCourse(freshCourse)
+      if (freshChapters) setChapters(freshChapters as (Chapter & { lessons: Lesson[] })[])
+    }, 4000)
+
+    return () => clearInterval(timer)
+  }, [course.id, course.status, chapters, supabase])
 
   const allLessons = chapters.flatMap(ch =>
     [...(ch.lessons ?? [])].sort((a, b) => a.position - b.position)
@@ -43,6 +76,64 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
 
   const toggleDoc = (id: string) => {
     setSelectedDocs(prev => ({ ...prev, [id]: !prev[id] }))
+  }
+
+  const handleRetryLesson = async (lessonId: string) => {
+    setRetryingId(lessonId)
+    try {
+      await fetch(`/api/lessons/${lessonId}/retry`, { method: 'POST' })
+      setChapters(prev =>
+        prev.map(ch => ({
+          ...ch,
+          lessons: (ch.lessons ?? []).map(l =>
+            l.id === lessonId ? { ...l, generation_status: 'processing' } : l
+          ),
+        }))
+      )
+    } finally {
+      setRetryingId(null)
+    }
+  }
+
+  const toggleVoiceRecording = async () => {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop()
+      setRecording(false)
+      return
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      const recorder = new MediaRecorder(stream)
+      audioChunksRef.current = []
+
+      recorder.ondataavailable = e => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop())
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' })
+        setTranscribing(true)
+        try {
+          const fd = new FormData()
+          fd.append('audio', blob, 'question.webm')
+          const res = await fetch('/api/ai/transcribe', { method: 'POST', body: fd })
+          const data = await res.json()
+          if (data.text) {
+            setInput(prev => (prev ? `${prev} ${data.text}` : data.text))
+          }
+        } finally {
+          setTranscribing(false)
+        }
+      }
+
+      mediaRecorderRef.current = recorder
+      recorder.start()
+      setRecording(true)
+    } catch {
+      // Microphone permission denied or unavailable
+    }
   }
 
   const handleAsk = async (promptText?: string) => {
@@ -195,7 +286,6 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
           </div>
 
           <div className="flex-1 overflow-y-auto p-5 space-y-5">
-            {/* Notebook Guide Summary Card */}
             <div className="rounded-2xl bg-[#f0f4f9] p-4 space-y-3">
               <div className="flex items-center gap-2 text-sm font-medium text-[#1f1f1f]">
                 <span className="text-lg">📘</span>
@@ -236,7 +326,6 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
               )}
             </div>
 
-            {/* Starter Suggestions or Chat History */}
             {messages.length === 0 ? (
               <div className="space-y-3 pt-2">
                 <p className="text-xs font-medium text-[#5f6368]">Try asking about your sources</p>
@@ -287,21 +376,39 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
             )}
           </div>
 
-          {/* Bottom Prompt Input */}
+          {/* Bottom Prompt Input with Groq Whisper Voice Mic */}
           <div className="border-t border-[#f0f4f9] p-3">
-            <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-[#f8fafd] px-4 py-2 focus-within:border-[#1a73e8] focus-within:bg-white transition-colors">
+            <div className="flex items-center gap-2 rounded-full border border-[#e1e5ea] bg-[#f8fafd] px-3 py-1.5 focus-within:border-[#1a73e8] focus-within:bg-white transition-colors">
+              <button
+                type="button"
+                onClick={toggleVoiceRecording}
+                disabled={transcribing}
+                title={recording ? 'Stop recording' : 'Ask with voice (Whisper STT)'}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors ${
+                  recording
+                    ? 'bg-[#fce8e6] text-[#d93025]'
+                    : 'text-[#5f6368] hover:bg-[#f0f4f9]'
+                }`}>
+                {transcribing ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : recording ? (
+                  <Square className="h-3.5 w-3.5" />
+                ) : (
+                  <Mic className="h-4 w-4" />
+                )}
+              </button>
               <input
                 type="text"
                 value={input}
                 onChange={e => setInput(e.target.value)}
                 onKeyDown={e => e.key === 'Enter' && handleAsk()}
-                placeholder={`Ask about ${activeSourceCount} source${activeSourceCount !== 1 ? 's' : ''}…`}
+                placeholder={recording ? 'Listening… click stop when done' : `Ask about ${activeSourceCount} source${activeSourceCount !== 1 ? 's' : ''}…`}
                 className="flex-1 bg-transparent text-sm text-[#1f1f1f] placeholder-[#80868b] outline-none"
               />
               <button
                 onClick={() => handleAsk()}
                 disabled={asking || !input.trim()}
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#1a73e8] text-white hover:bg-[#1557b0] disabled:opacity-40 transition-colors"
                 aria-label="Send message">
                 <Send className="h-3.5 w-3.5" />
               </button>
@@ -320,7 +427,6 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
           </div>
 
           <div className="flex-1 overflow-y-auto p-4 space-y-5">
-            {/* NotebookLM Studio 2x2 Action Tiles */}
             <div className="grid grid-cols-2 gap-2.5">
               {firstWatchable ? (
                 <Link
@@ -381,7 +487,6 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
               )}
             </div>
 
-            {/* Chapters & Lessons List */}
             <div className="space-y-3">
               <h3 className="text-xs font-medium uppercase tracking-wider text-[#5f6368]">
                 Visual Lessons ({allLessons.length})
@@ -407,6 +512,7 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
                         .sort((a, b) => a.position - b.position)
                         .map(lesson => {
                           const watchable = lesson.generation_status === 'completed'
+                          const failed = lesson.generation_status === 'failed'
                           const row = (
                             <div className="flex items-center gap-3 px-3.5 py-2.5">
                               <LessonStatusIcon status={lesson.generation_status} />
@@ -414,13 +520,23 @@ export function NotebookWorkspace({ course, documents, chapters }: NotebookWorks
                                 <p className={`truncate text-xs font-medium ${watchable ? 'text-[#1f1f1f]' : 'text-[#5f6368]'}`}>
                                   {lesson.title}
                                 </p>
-                                {lesson.duration > 0 && (
-                                  <p className="text-[11px] text-[#80868b]">
-                                    {Math.floor(lesson.duration / 60)}:{(lesson.duration % 60).toString().padStart(2, '0')}
-                                  </p>
-                                )}
+                                <p className="text-[11px] text-[#80868b] capitalize">
+                                  {watchable && lesson.duration > 0
+                                    ? `${Math.floor(lesson.duration / 60)}:${(lesson.duration % 60).toString().padStart(2, '0')}`
+                                    : lesson.generation_status.replace('_', ' ')}
+                                </p>
                               </div>
                               {watchable && <ChevronRight className="h-4 w-4 text-[#80868b] shrink-0" />}
+                              {failed && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRetryLesson(lesson.id)}
+                                  disabled={retryingId === lesson.id}
+                                  className="inline-flex items-center gap-1 rounded-full bg-[#fce8e6] px-2.5 py-1 text-[11px] font-medium text-[#c5221f] hover:bg-[#fad2cf]">
+                                  <RotateCcw className="h-3 w-3" />
+                                  Retry
+                                </button>
+                              )}
                             </div>
                           )
                           return watchable ? (

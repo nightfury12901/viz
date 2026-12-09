@@ -1,117 +1,140 @@
 /**
- * Mock Video Generation Provider
- * Used when USE_MOCK_VIDEO=true or Remotion/FFmpeg is not configured.
- * Returns placeholder video metadata without real rendering.
+ * Video Generation Provider
+ * Uses Remotion (@remotion/bundler + @remotion/renderer) + FFmpeg when USE_MOCK_VIDEO=false.
+ * Falls back to MockVideoProvider when USE_MOCK_VIDEO=true.
  */
 
-export interface VideoProvider {
-  generateVideo(lessonId: string, script: LessonVideoRequest): Promise<VideoResult>
-  getStatus(jobId: string): Promise<VideoJobStatus>
+import { execFile } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { promisify } from 'node:util'
+import type { LessonScript } from '@/types'
+import { generateSceneTTS } from '@/lib/tts/provider'
+
+const execFileAsync = promisify(execFile)
+
+export interface RenderedLessonResult {
+  localMp4Path: string
+  durationSeconds: number
+  isMock: boolean
 }
 
-export interface LessonVideoRequest {
-  title: string
-  scenes: VideoScene[]
-  narration_urls: string[]
-  subtitle_data: SubtitleCue[]
+let cachedBundleLocation: string | null = null
+
+async function getRemotionBundle(): Promise<string> {
+  if (cachedBundleLocation) return cachedBundleLocation
+  const { bundle } = await import('@remotion/bundler')
+  const entryPoint = path.join(process.cwd(), 'src', 'remotion', 'index.ts')
+  cachedBundleLocation = await bundle({ entryPoint })
+  return cachedBundleLocation
 }
 
-export interface VideoScene {
-  id: string
-  animation_component: string
-  animation_props: Record<string, unknown>
-  narration_text: string
-  duration_frames: number
-  on_screen_text: string
-}
-
-export interface SubtitleCue {
-  start: number
-  end: number
-  text: string
-}
-
-export interface VideoResult {
-  job_id: string
-  status: 'queued' | 'rendering' | 'completed' | 'failed'
-  video_url?: string
-  thumbnail_url?: string
-  duration?: number
-}
-
-export interface VideoJobStatus {
-  job_id: string
-  status: 'queued' | 'rendering' | 'completed' | 'failed'
-  progress: number
-  video_url?: string
-  error?: string
-}
-
-class MockVideoProvider implements VideoProvider {
-  private jobs = new Map<string, VideoJobStatus>()
-
-  async generateVideo(lessonId: string, script: LessonVideoRequest): Promise<VideoResult> {
-    const jobId = `mock-job-${lessonId}-${Date.now()}`
-
-    this.jobs.set(jobId, {
-      job_id: jobId,
-      status: 'queued',
-      progress: 0
-    })
-
-    // Simulate async rendering progression
-    setTimeout(() => {
-      const job = this.jobs.get(jobId)
-      if (job) {
-        this.jobs.set(jobId, { ...job, status: 'rendering', progress: 30 })
-      }
-    }, 2000)
-
-    setTimeout(() => {
-      const job = this.jobs.get(jobId)
-      if (job) {
-        this.jobs.set(jobId, { ...job, progress: 70 })
-      }
-    }, 5000)
-
-    setTimeout(() => {
-      const job = this.jobs.get(jobId)
-      if (job) {
-        this.jobs.set(jobId, {
-          ...job,
-          status: 'completed',
-          progress: 100,
-          // Use a demo video URL - in production this would be a Supabase Storage URL
-          video_url: 'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4',
-        })
-      }
-    }, 8000)
-
+export async function renderLessonVideo(params: {
+  lessonId: string
+  courseTitle: string
+  script: LessonScript
+}): Promise<RenderedLessonResult> {
+  if (process.env.USE_MOCK_VIDEO === 'true') {
     return {
-      job_id: jobId,
-      status: 'queued',
+      localMp4Path: '',
+      durationSeconds: 180,
+      isMock: true,
     }
   }
 
-  async getStatus(jobId: string): Promise<VideoJobStatus> {
-    return this.jobs.get(jobId) || {
-      job_id: jobId,
-      status: 'failed',
-      progress: 0,
-      error: 'Job not found'
-    }
+  const workDir = path.join(os.tmpdir(), `learnify-render-${params.lessonId}-${Date.now()}`)
+  const ttsDir = path.join(workDir, 'tts')
+  await fs.mkdir(workDir, { recursive: true })
+
+  // 1. Synthesize narration audio + subtitle timings via edge-tts
+  const scenes = params.script.scenes || []
+  const ttsResults = await generateSceneTTS(
+    scenes.map(s => ({ id: s.id, text: s.narration })),
+    ttsDir
+  )
+  const ttsMap = new Map(ttsResults.map(r => [r.id, r]))
+
+  // 2. Embed MP3 audio as base64 data URIs so Remotion Chromium plays each scene cleanly
+  const fps = 30
+  const remotionScenes = await Promise.all(
+    scenes.map(async s => {
+      const tts = ttsMap.get(s.id)
+      const durationSec = tts?.durationSeconds ?? Math.max(5, s.duration_seconds || 8)
+      let audioSrc: string | undefined
+      if (tts?.audioPath) {
+        const audioBuf = await fs.readFile(tts.audioPath)
+        audioSrc = `data:audio/mpeg;base64,${audioBuf.toString('base64')}`
+      }
+      return {
+        id: s.id,
+        type: s.type,
+        narration: s.narration,
+        on_screen_text: s.on_screen_text,
+        animation_component: s.animation_component,
+        animation_props: s.animation_props,
+        duration_frames: Math.max(60, Math.ceil((durationSec + 0.6) * fps)),
+        audio_src: audioSrc,
+        subtitles: tts?.subtitles || [],
+      }
+    })
+  )
+
+  const totalDurationSeconds = Math.round(
+    remotionScenes.reduce((acc, s) => acc + s.duration_frames / fps, 0)
+  )
+
+  // 3. Bundle & render with Remotion
+  const serveUrl = await getRemotionBundle()
+  const { selectComposition, renderMedia } = await import('@remotion/renderer')
+
+  const inputProps = {
+    title: params.script.title,
+    courseTitle: params.courseTitle,
+    scenes: remotionScenes,
   }
-}
 
-export function createVideoProvider(): VideoProvider {
-  const useMock = process.env.USE_MOCK_VIDEO === 'true'
+  const composition = await selectComposition({
+    serveUrl,
+    id: 'LessonVideo',
+    inputProps,
+  })
 
-  if (useMock) {
-    console.log('[Video] Using MOCK video provider (demo mode)')
-    return new MockVideoProvider()
+  const rawMp4Path = path.join(workDir, `${params.lessonId}-raw.mp4`)
+  const finalMp4Path = path.join(workDir, `${params.lessonId}.mp4`)
+
+  await renderMedia({
+    composition,
+    serveUrl,
+    codec: 'h264',
+    outputLocation: rawMp4Path,
+    inputProps,
+  })
+
+  // 4. Optimize MP4 with FFmpeg faststart for smooth web streaming
+  try {
+    await execFileAsync('ffmpeg', [
+      '-y',
+      '-i',
+      rawMp4Path,
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      finalMp4Path,
+    ])
+    await fs.unlink(rawMp4Path).catch(() => {})
+  } catch {
+    // If faststart copy fails for any reason, use rawMp4Path
+    await fs.rename(rawMp4Path, finalMp4Path)
   }
 
-  // Real Remotion/FFmpeg provider would go here
-  console.log('[Video] Using MOCK video provider (Remotion not configured)')
-  return new MockVideoProvider()
+  // Clean up TTS intermediate files
+  await fs.rm(ttsDir, { recursive: true, force: true }).catch(() => {})
+
+  return {
+    localMp4Path: finalMp4Path,
+    durationSeconds: totalDurationSeconds,
+    isMock: false,
+  }
 }

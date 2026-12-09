@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { calculateNextReview, type ReviewQuality } from '@/lib/spaced-repetition'
 import { Shuffle, RotateCcw, Loader2 } from 'lucide-react'
-import type { Flashcard } from '@/types'
+import type { Flashcard, FlashcardReview } from '@/types'
 
 export default function FlashcardsPage() {
   const [flashcards, setFlashcards] = useState<Flashcard[]>([])
+  const [reviewsMap, setReviewsMap] = useState<Record<string, FlashcardReview>>({})
   const [current, setCurrent] = useState(0)
   const [flipped, setFlipped] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -28,20 +30,78 @@ export default function FlashcardsPage() {
       const { data: lessons } = await supabase.from('lessons').select('id').in('chapter_id', chapters.map(c => c.id))
       if (!lessons?.length) { setLoading(false); return }
 
-      const { data: cards } = await supabase.from('flashcards').select('*').in('lesson_id', lessons.map(l => l.id))
-      setFlashcards(cards ?? [])
+      const [{ data: cards }, { data: reviews }] = await Promise.all([
+        supabase.from('flashcards').select('*').in('lesson_id', lessons.map(l => l.id)),
+        supabase.from('flashcard_reviews').select('*').eq('user_id', user.id),
+      ])
+
+      const reviewByCard: Record<string, FlashcardReview> = {}
+      for (const r of reviews ?? []) {
+        reviewByCard[r.flashcard_id] = r
+      }
+      setReviewsMap(reviewByCard)
+
+      // Prioritize cards that need revision or are due for review first
+      const sorted = [...(cards ?? [])].sort((a, b) => {
+        const ra = reviewByCard[a.id]
+        const rb = reviewByCard[b.id]
+        if (ra?.review_status === 'needs_revision' && rb?.review_status !== 'needs_revision') return -1
+        if (rb?.review_status === 'needs_revision' && ra?.review_status !== 'needs_revision') return 1
+        return 0
+      })
+
+      setFlashcards(sorted)
       setLoading(false)
     }
     load()
   }, [supabase])
 
+  const recordReview = async (card: Flashcard, quality: ReviewQuality) => {
+    const { data: { user } } = await supabase.auth.getUser()
+    if (!user) return
+
+    const existing = reviewsMap[card.id]
+    const next = calculateNextReview(
+      existing?.ease_factor ?? 2.5,
+      existing?.interval_days ?? 1,
+      existing?.review_count ?? 0,
+      quality
+    )
+
+    const { data: updated } = await supabase
+      .from('flashcard_reviews')
+      .upsert(
+        {
+          user_id: user.id,
+          flashcard_id: card.id,
+          review_status: quality,
+          ease_factor: next.ease_factor,
+          interval_days: next.interval_days,
+          next_review_at: next.next_review_at.toISOString(),
+          last_reviewed_at: new Date().toISOString(),
+          review_count: (existing?.review_count ?? 0) + 1,
+        },
+        { onConflict: 'user_id,flashcard_id' }
+      )
+      .select()
+      .single()
+
+    if (updated) {
+      setReviewsMap(prev => ({ ...prev, [card.id]: updated }))
+    }
+  }
+
   const handleKnow = () => {
+    const card = flashcards[current]
+    if (card) recordReview(card, 'know_it')
     setKnowCount(k => k + 1)
     setFlipped(false)
     setCurrent(c => c + 1)
   }
 
   const handleRevise = () => {
+    const card = flashcards[current]
+    if (card) recordReview(card, 'needs_revision')
     setReviseCount(r => r + 1)
     setFlipped(false)
     setCurrent(c => c + 1)
